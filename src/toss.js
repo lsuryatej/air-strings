@@ -209,7 +209,7 @@ function render(t) {
   if (input === 'hand') {
     lens.begin(video, ratio, t);
     lens.px = Math.max(lens.px, lens.dpr * 0.6);
-    if (grip.hand) lens.hand(grip.hand.points);
+    if (grip.hand) lens.paperHand(grip.hand, grip.closed);
   }
   const text = prompt(t);
   $('message').hidden = !text;

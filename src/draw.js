@@ -8,6 +8,10 @@ const COLORS = ['#ffb3d9', '#ffc2b0', '#a9d8ff', '#ffd6a0', '#ffe9a0', '#c5f0a8'
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Canvas, mirrored camera picture and hand skeleton, shared by both pages.
+// Facets of the palm and the joints of each finger, for the paper hand.
+const PALM = [['#d9d4c5', 0, 1, 5], ['#fffdf6', 0, 5, 9], ['#e6e1d3', 0, 9, 13], ['#cfcabb', 0, 13, 17]];
+const FINGERS = [[17, 18, 19, 20], [13, 14, 15, 16], [9, 10, 11, 12], [5, 6, 7, 8], [1, 2, 3, 4]];
+
 export class View {
   constructor(canvas) {
     this.canvas = canvas;
@@ -56,6 +60,44 @@ export class View {
     g.lineCap = g.lineJoin = 'round';
     this.px = size / 1280;
     return dt;
+  }
+
+  // The hand as folded paper, lit from the left. grip: a hand from grip.js.
+  // Only for show: nothing reads this picture.
+  paperHand({ points, size: palm }, closed) {
+    const { g, size } = this;
+    const at = (i) => [points[i].x * size, points[i].y * size];
+    const face = (color, ...corners) => {
+      g.fillStyle = g.strokeStyle = color;
+      g.beginPath();
+      for (const [x, y] of corners) g.lineTo(x, y);
+      g.closePath();
+      g.fill();
+      g.stroke(); // hides the seams between faces
+    };
+    g.lineWidth = Math.max(0.5, palm * size * 0.012);
+    g.lineJoin = 'round';
+    for (const [color, ...ids] of PALM) face(color, ...ids.map(at));
+    for (const finger of FINGERS) {
+      for (let i = 1; i < finger.length; i++) {
+        const [a, b] = [at(finger[i - 1]), at(finger[i])];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const width = (palm * size * (0.14 - i * 0.022)) / length;
+        const [nx, ny] = [(a[1] - b[1]) * width, (b[0] - a[0]) * width];
+        const end = i === finger.length - 1 ? 0.45 : 0.84; // fingertips narrow
+        // Whichever side faces left catches the light.
+        const side = nx <= 0 ? 1 : -1;
+        const half = (k) => [[a[0] + nx * k, a[1] + ny * k], [b[0] + nx * k * end, b[1] + ny * k * end], b, a];
+        face('#cfcabb', ...half(-side));
+        face('#fffdf6', ...half(side));
+      }
+    }
+    if (!closed) return;
+    const [thumb, index] = [at(4), at(8)];
+    g.fillStyle = '#e4572e';
+    g.beginPath();
+    g.arc((thumb[0] + index[0]) / 2, (thumb[1] + index[1]) / 2, palm * size * 0.1, 0, 7);
+    g.fill();
   }
 
   hand(points) {

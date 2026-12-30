@@ -52,7 +52,7 @@ function render(t) {
   if (running) elapsed += Math.min(100, t - last);
   last = t;
   view.begin(video, ratio, t);
-  if (grip.hand) view.hand(grip.hand.points);
+  if (grip.hand) view.paperHand(grip.hand, grip.closed);
   if (!running) return;
   const now = at(elapsed);
   if (!now) return finish();
