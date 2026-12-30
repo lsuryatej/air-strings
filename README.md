@@ -17,7 +17,7 @@ To add a song, add a line to `src/songs.js`. Each step is `syllable note beats`.
 
 ## Paper Toss (`/toss.html`)
 
-Pinch the paper between thumb and finger, flick up and let go to throw. Three warm-up throws teach the game your strength and your straight-ahead. **Throw settings** adjusts it or repeats the warm-up.
+Pinch the paper between thumb and finger, flick up and let go to throw. Three warm-up throws teach the game your strength and your straight-ahead. **Settings** adjusts it, repeats the warm-up or turns the sound off.
 
 A run lasts until you miss three times. Baskets score 1, or 2 for dead centre. Each basket makes the next throw a little harder, and two misses in a row bring an easy one. New balls come from total baskets and from a few surprises in the room. Total baskets also unlock wallpapers. Pick both under **Balls and walls**.
 

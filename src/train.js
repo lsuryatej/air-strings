@@ -103,7 +103,7 @@ $('start').onclick = async () => {
     beep.ctx ??= new AudioContext();
     beep.ctx.resume();
     if (!video.srcObject) {
-      await runCamera(video, { onStatus: status, onHands });
+      await runCamera(video, { onStatus: (text) => status(text), onHands });
       requestAnimationFrame(render);
     }
     frames = [];

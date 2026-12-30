@@ -3,12 +3,12 @@
 let model;
 
 const makers = {
-  async start({ lib, file, hands }) {
+  async start({ lib, bytes, hands }) {
     const { FilesetResolver, HandLandmarker } = await import(`${lib}/vision_bundle.mjs`);
     const files = await FilesetResolver.forVisionTasks(`${lib}/wasm`);
     const make = (delegate) =>
       HandLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: file, delegate },
+        baseOptions: { modelAssetBuffer: bytes, delegate },
         runningMode: 'VIDEO',
         numHands: hands,
       });

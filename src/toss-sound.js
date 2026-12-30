@@ -10,6 +10,10 @@ export class Sounds {
     for (let i = 0; i < rate; i++) data[i] = Math.random() * 2 - 1;
   }
 
+  set on(on) {
+    this.out.gain.value = on ? 0.6 : 0;
+  }
+
   resume() {
     return this.ctx.resume();
   }

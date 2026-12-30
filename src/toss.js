@@ -39,11 +39,34 @@ const roomIsOpen = (r) => !r.locked || GOALS.every((g) => saved.goals.includes(g
 const PRIZES = [...PAPERS.map((ball) => ({ ball })), ...WALLS.map((w) => ({ wall: w })), ...ROOMS.map((r) => ({ room: r }))];
 const isOpen = (p) => (p.room ? roomIsOpen(p.room) : unlocked(p.ball ?? p.wall));
 if (!roomIsOpen(room(saved.room))) delete saved.room;
-const save = () => localStorage.setItem('paper-toss-2', JSON.stringify(saved));
+const save = () => {
+  try {
+    localStorage.setItem('paper-toss-2', JSON.stringify(saved));
+  } catch {
+    // Blocked by the browser. The game works, but forgets.
+  }
+};
+
+function status(text, { error = false, share } = {}) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', error);
+  $('loading').hidden = share === undefined;
+  if (share !== undefined) $('loading').value = share;
+}
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
 const pace = new Pace(isPhone ? 1 : 0);
-const scene = new Scene($('scene'));
+const scene = (() => {
+  try {
+    return new Scene($('scene'));
+  } catch (err) {
+    $('intro').classList.add('broken');
+    status('This browser cannot draw the 3D room. Turn on hardware acceleration in its settings, or try another browser.', { error: true });
+    throw err;
+  }
+})();
+$('scene').addEventListener('webglcontextlost', () => say('The picture stopped. If it does not come back, reload the page.', Infinity));
+$('scene').addEventListener('webglcontextrestored', () => (message.until = 0));
 scene.setDetail(LEVELS[pace.level]);
 const lens = new View($('lens'));
 const demo = new Coach($('demo'), [...$('steps').children]);
@@ -226,7 +249,7 @@ function nextPrize() {
     }
     return w;
   }));
-  $('win-note').textContent = opened ? 'Go there from Games. It hides targets of its own.' : `${item.note ? `${item.note} ` : ''}${ball ? "It's in your hand now." : "It's on your wall now."} Swap it any time under Balls and walls.`;
+  $('win-note').textContent = opened ? 'Go there from Games. It hides targets of its own.' : `${item.note ? `${item.note} ` : ''}${ball ? "It's in your hand now." : "It's on your wall now."} Swap it any time under Balls.`;
   $('win').className = '';
   $('win').hidden = false;
   showing.since = performance.now();
@@ -349,7 +372,7 @@ function prompt(t) {
   if (input === 'hand' && !grip.hand) return 'Hold one hand up where the camera can see it';
   if (held) return input === 'hand' ? 'Now flick your hand up and open your fingers' : 'Now flick up and let go';
   if (input === 'hand' && grip.hand.fist) return 'Use your thumb and finger, like picking up a pin';
-  const how = input === 'hand' ? 'Pinch your thumb and finger to pick up the paper' : 'Press and hold, flick up, then let go';
+  const how = input === 'hand' ? 'Pinch your thumb and finger to pick up the paper' : isPhone ? 'Swipe up to throw' : 'Press and hold, flick up, then let go';
   if (game.daily) return `Throw ${game.marks.length + 1} of ${THROWS}. ${how}`;
   if (!game.warmup) return how;
   const n = game.warmup.length;
@@ -408,21 +431,26 @@ function warmUp() {
 
 async function start(kind) {
   $('start').disabled = $('mouse').disabled = true;
-  const status = (text, error = false) => {
-    $('status').textContent = text;
-    $('status').classList.toggle('error', error);
-  };
   try {
     sounds ??= new Sounds();
+    sounds.on = saved.sound ?? true;
     sounds.resume();
-    if (kind === 'hand') await runCamera(video, { onStatus: status, onHands, hands: isPhone ? 1 : 2, small: isPhone });
-    if (kind === 'hand') ratio = video.videoHeight / video.videoWidth;
+    if (kind === 'hand') {
+      stopCamera = await runCamera(video, {
+        onStatus: (text, share) => status(text, { share }),
+        onHands,
+        onLost: () => toTitle('The camera stopped. Check that it is connected, then play again.', true),
+        hands: isPhone ? 1 : 2,
+        small: isPhone,
+      });
+      ratio = video.videoHeight / video.videoWidth;
+    }
     game = new Game({ best: saved.best, emit: onGame, typical: COMFORT[kind], found: [...saved.found], room: room(saved.room) });
     Object.assign(game, { power: saved.power, paper: paper(saved.paper) });
     input = kind;
     $('intro').hidden = true;
     $('hud').hidden = false;
-    $('lens').hidden = kind !== 'hand';
+    $('camera').hidden = kind !== 'hand';
     $('lens').style.aspectRatio = 1 / ratio;
     if (saved.style[kind]) {
       Object.assign(game, saved.style[kind]);
@@ -430,10 +458,44 @@ async function start(kind) {
     } else warmUp();
   } catch (err) {
     console.error(err);
-    status(cameraProblem(err), true);
+    status(cameraProblem(err), { error: true });
   }
   $('start').disabled = $('mouse').disabled = false;
 }
+
+// Turns the camera off and goes back to the start page.
+let stopCamera = null;
+function toTitle(text, error = false) {
+  stopCamera?.();
+  stopCamera = null;
+  openPanel(null);
+  if (showing) scene.putAway();
+  showing = held = input = null;
+  prizes.length = 0;
+  message.until = 0;
+  grip.reset();
+  game = new Game();
+  scene.setRoom(ROOMS[0]);
+  scene.sweep();
+  scene.setNumber(0);
+  $('hud').hidden = $('win').hidden = $('over').hidden = true;
+  $('intro').hidden = false;
+  status(text, { error });
+  $('start').focus();
+}
+$('camera-off').onclick = () => toTitle('The camera is off.');
+
+function drawSound() {
+  $('sound').setAttribute('aria-checked', String(saved.sound ?? true));
+}
+$('sound').onclick = () => {
+  saved.sound = !(saved.sound ?? true);
+  sounds.on = saved.sound;
+  if (saved.sound) sounds.crumple();
+  save();
+  drawSound();
+};
+drawSound();
 
 $('start').onclick = () => start('hand');
 $('mouse').onclick = () => start('mouse');

@@ -20,7 +20,13 @@ const sizeOf = (p) => Math.max(dist(p[0], p[9]), 1.4 * dist(p[5], p[17]));
 export class Grip {
   // onRelease gets { speed, aim }, or null if the hand did not move, and the time.
   constructor({ onRelease = () => {} } = {}) {
-    Object.assign(this, { onRelease, hand: null, closed: false, opening: undefined, sizes: [], path: [] });
+    this.onRelease = onRelease;
+    this.reset();
+  }
+
+  // Forgets the hand, without throwing.
+  reset() {
+    Object.assign(this, { hand: null, closed: false, opening: undefined, sizes: [], path: [] });
   }
 
   // detected: arrays of 21 {x, y} points. Returns the hand, or null when out of view.

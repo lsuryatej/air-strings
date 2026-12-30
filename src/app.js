@@ -65,7 +65,10 @@ async function start(withCamera) {
   try {
     synth ??= new Synth();
     synth.resume();
-    if (withCamera) await runCamera(video, { onStatus: status, onHands });
+    if (withCamera) await runCamera(video, {
+      onHands,
+      onStatus: (text, share) => status(share > 0 && share < 1 ? `${text} ${Math.round(share * 100)}%` : text),
+    });
     camera = withCamera;
     $('intro').hidden = true;
     $('controls').hidden = false;
