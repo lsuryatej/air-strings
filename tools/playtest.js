@@ -31,7 +31,7 @@ ideal.cache = new Map();
 
 function distance(g, start, p, a) {
   const t = new Game({ random: () => 0.5 });
-  Object.assign(t, { bin: g.bin, wind: g.wind, baskets: g.baskets, slump: g.slump });
+  Object.assign(t, { bin: g.bin, targets: [], wind: g.wind, baskets: g.baskets, slump: g.slump });
   t.throw(start, { vx: a * p * t.comfort, vy: p * t.comfort });
   if (!t.ball) return 9;
   while (t.ball && !t.ball.result) {

@@ -14,12 +14,20 @@
 
   <section id="intro">
     <h1>Paper<br>Toss</h1>
-    <p>Pinch the paper between thumb and finger. Flick your hand up and let go to throw.</p>
+    <p>Throw paper into the bin with your bare hand. Three misses and the run is over.</p>
+    <div class="lesson">
+      <canvas id="demo" role="img" aria-label="A paper hand pinches a ball, flicks up and lets go. The ball lands in the bin."></canvas>
+      <ol id="steps">
+        <li><strong>Pinch</strong> Touch your thumb to your finger, like picking up a pin. Now you hold the paper.</li>
+        <li><strong>Flick up</strong> Move your whole hand up quickly. Faster throws go further.</li>
+        <li><strong>Let go</strong> Open your fingers while your hand is still moving up.</li>
+      </ol>
+    </div>
     <div class="actions">
       <button id="start" class="primary">Play with your hand</button>
       <button id="mouse">Use the mouse</button>
     </div>
-    <p id="status" role="status">Your camera picture stays on this computer.</p>
+    <p id="status" role="status">Sit about an arm's length from the camera, with light on your hand. When the browser asks for the camera, choose Allow. The picture never leaves this computer.</p>
   </section>
 
   <div id="hud" hidden>
@@ -31,16 +39,37 @@
     <div id="menu">
       <a href="train.html" id="training" hidden>Training room</a>
       <a href="./">Air Strings</a>
-      <button id="open-settings" aria-expanded="false" aria-controls="settings">Throw settings</button>
+      <button data-opens="help" aria-expanded="false" aria-controls="help">How to play</button>
+      <button data-opens="balls" aria-expanded="false" aria-controls="balls">Balls</button>
+      <button data-opens="settings" aria-expanded="false" aria-controls="settings">Throw settings</button>
     </div>
-    <section id="settings" hidden>
+    <section id="help" class="sheet" hidden>
+      <h3>How to throw</h3>
+      <ol>
+        <li><strong>Pinch</strong> Touch your thumb to your finger, like picking up a pin. Now you hold the paper.</li>
+        <li><strong>Flick up</strong> Move your whole hand up quickly. Faster throws go further.</li>
+        <li><strong>Let go</strong> Open your fingers while your hand is still moving up.</li>
+      </ol>
+      <h3>Good to know</h3>
+      <dl>
+        <dt>Aiming</dt><dd>Your throw goes the way your hand moves. Flick up and a little left to throw left.</dd>
+        <dt>Too short or too long</dt><dd>Flick faster or slower. If it keeps happening, change Throw power in Throw settings.</dd>
+        <dt>Wind</dt><dd>The arrow shows where it pushes the paper. Aim a little the other way.</dd>
+        <dt>Points</dt><dd>1 for a basket, 2 for dead centre. Each miss uses up a sheet, and you have three.</dd>
+        <dt>Hand not picked up</dt><dd>Check the small camera picture. Your whole hand should be in it, with light in front of you and not behind.</dd>
+      </dl>
+    </section>
+    <section id="balls" class="sheet" hidden>
+      <h3>Choose your ball</h3>
+      <div id="shelf"></div>
+      <p id="about"></p>
+    </section>
+    <section id="settings" class="sheet" hidden>
       <label for="power">Throw power</label>
       <input id="power" type="range" min="0.6" max="1.5" step="0.05" value="1">
       <p class="ends"><span>Flick harder</span><span>Flick lighter</span></p>
       <p>Slide right if your throws keep falling short.</p>
       <button id="recalibrate">Learn my throw again</button>
-      <label for="papers">Paper</label>
-      <select id="papers"></select>
     </section>
     <section id="over" hidden>
       <h2 id="over-title"></h2>
@@ -49,7 +78,13 @@
       <p id="unlock-text"></p>
       <button id="again" class="primary"></button>
     </section>
+    <section id="win" role="status" hidden>
+      <p id="win-line"></p>
+      <h2 id="win-name"></h2>
+      <p id="win-note"></p>
+    </section>
     <div id="foot">
+      <canvas id="coach" aria-hidden="true" hidden></canvas>
       <div id="meter" hidden>
         <div id="track"><i></i><span id="mark"></span></div>
         <p><span>Soft</span><span>Your last throw</span><span>Hard</span></p>

@@ -1,9 +1,9 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import { BALL, BIN } from './toss-game.js';
+import { paper } from './papers.js';
+import { BALL, BIN, SOLIDS, TARGETS, WALL } from './toss-game.js';
 
 // Everything you see in Paper Toss. All shapes and textures are made in code.
 // The game's z points away from the player; three.js looks down negative z.
-const WALL = 7;
 const COLORS = { wall: '#c9cfc4', mural: '#b2baac', floor: '#b98f63', bin: '#2f3431', accent: '#e4572e', paper: '#fbf8f0', white: '#f1efe8' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -62,7 +62,9 @@ function floorTexture() {
 }
 
 // Crumpled paper: a sphere pushed in and out along random folds.
+let crumpled = null;
 function paperGeometry() {
+  if (crumpled) return crumpled;
   const geo = new THREE.IcosahedronGeometry(BALL, 4);
   const folds = Array.from({ length: 16 }, () => ({
     n: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(),
@@ -83,7 +85,7 @@ function paperGeometry() {
     p.setXYZ(i, v.x, v.y, v.z);
   }
   geo.computeVertexNormals();
-  return geo;
+  return (crumpled = geo);
 }
 
 function makeBin() {
@@ -184,40 +186,173 @@ function makePlant() {
   return plant;
 }
 
-// Unlocked by total baskets, over all runs.
-export const PAPERS = [
-  { name: 'Notepad', at: 0, color: COLORS.paper },
-  {
-    name: 'Newspaper',
-    at: 15,
-    paint(g) {
-      g.fillStyle = '#e4dfd0';
-      g.fillRect(0, 0, 256, 256);
-      g.fillStyle = '#3b3a37';
-      for (let c = 0; c < 4; c++) {
-        g.fillRect(c * 64 + 5, 6, 54, 12);
-        for (let y = 26; y < 250; y += 8) g.fillRect(c * 64 + 5, y, 34 + ((y * 7 + c * 31) % 20), 3);
-      }
-    },
+const box = (w, h, d, material, at) => mesh(new THREE.BoxGeometry(w, h, d), material, { at });
+
+function makeDesk() {
+  const [top, unit] = SOLIDS;
+  const wood = mat({ color: '#8a5f3c', roughness: 0.6 });
+  const metal = mat({ color: COLORS.bin, roughness: 0.5 });
+  const desk = new THREE.Group();
+  desk.add(box(top.w * 2, top.h * 2, top.d * 2, wood, [top.x, top.y, -top.z]));
+  // The drawer unit is a shell, so the open drawer reads as pulled out of it.
+  desk.add(box(unit.w * 2, unit.h * 2, unit.d * 2 - 0.02, mat({ color: '#6d482b' }), [unit.x, unit.y, -unit.z - 0.01]));
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    desk.add(box(0.04, 0.72, 0.04, metal, [top.x + x * (top.w - 0.05), 0.36, -top.z + z * (top.d - 0.05)]));
+  }
+  let y = top.y + top.h;
+  for (const [w, h, color, turn] of [[0.3, 0.045, '#3f5f43', 0.1], [0.27, 0.035, '#d9c9a3', -0.12], [0.25, 0.05, '#b98f63', 0.3]]) {
+    const book = box(w, h, 0.21, mat({ color }), [1.42, y + h / 2, -4.92]);
+    book.rotation.y = turn;
+    desk.add(book);
+    y += h;
+  }
+  return desk;
+}
+
+function makeBookcase() {
+  const s = SOLIDS[2];
+  const wood = mat({ color: '#a8784d', roughness: 0.65 });
+  const shelf = new THREE.Group();
+  shelf.position.set(s.x, 0, -s.z);
+  for (const x of [-1, 1]) shelf.add(box(0.03, s.h * 2, s.d * 2, wood, [x * (s.w - 0.015), s.h, 0]));
+  for (const y of [0.05, 0.46, 0.87, 1.285]) shelf.add(box(s.w * 2 - 0.06, 0.03, s.d * 2, wood, [0, y, 0]));
+  shelf.add(box(s.w * 2 - 0.06, s.h * 2 - 0.02, 0.012, mat({ color: '#7c5434' }), [0, s.h, -s.d + 0.01]));
+  const spines = ['#3f5f43', '#d9c9a3', '#7a3b2c', '#41566b', '#e8e2d2', '#b98f63'].map((color) => mat({ color }));
+  for (const y of [0.065, 0.475, 0.885]) {
+    let x = -s.w + 0.05;
+    const end = s.w - 0.12 - rand() * 0.3;
+    while (x < end) {
+      const w = 0.03 + rand() * 0.035, h = 0.22 + rand() * 0.1;
+      shelf.add(box(w - 0.003, h, 0.2, spines[Math.floor(rand() * 6)], [x + w / 2, y + h / 2, 0.02]));
+      x += w;
+    }
+  }
+  return shelf;
+}
+
+// An open container: a tube you can see into, with a bottom.
+function cup(top, bottom, height, material, sides = 40) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(top, bottom, height, sides, 1, true), material, { at: [0, height / 2, 0] }));
+  const base = mesh(new THREE.CircleGeometry(bottom, sides), material, { at: [0, 0.006, 0] });
+  base.rotation.x = -Math.PI / 2;
+  g.add(base);
+  return g;
+}
+const ring = (r, tube, material, y) => {
+  const m = mesh(new THREE.TorusGeometry(r, tube, 10, 48), material, { at: [0, y, 0] });
+  m.rotation.x = Math.PI / 2;
+  return m;
+};
+const both = (options) => mat({ side: THREE.DoubleSide, ...options });
+// An open box: four sides and a bottom.
+function tray(w, h, d, wall, material) {
+  const g = new THREE.Group();
+  g.add(box(w, wall, d, material, [0, wall / 2, 0]));
+  for (const k of [-1, 1]) {
+    g.add(box(w, h, wall, material, [0, h / 2, (k * (d - wall)) / 2]));
+    g.add(box(wall, h, d - wall * 2, material, [(k * (w - wall)) / 2, h / 2, 0]));
+  }
+  return g;
+}
+
+// The hidden targets, drawn as ordinary things. Each stands on its own origin.
+const THINGS = {
+  boot(t) {
+    const rubber = both({ color: '#d9a520', roughness: 0.35 });
+    const g = cup(t.radius, t.base, t.y, rubber);
+    const toe = mesh(new THREE.SphereGeometry(0.125, 28, 18), rubber, { at: [0.1, 0.075, 0.13] });
+    toe.scale.set(0.95, 0.75, 1.45);
+    toe.rotation.y = 0.6;
+    const sole = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 30), mat({ color: '#4a3a16' }), { at: [0.035, 0.015, 0.05] });
+    sole.scale.z = 1.5;
+    sole.rotation.y = 0.6;
+    g.add(toe, sole, ring(t.radius, 0.012, rubber, t.y));
+    return g;
   },
-  {
-    name: 'Blueprint',
-    at: 40,
-    paint(g) {
-      g.fillStyle = '#2c5c93';
-      g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = '#c4dcf2';
-      for (let i = 0; i <= 256; i += 16) {
-        g.lineWidth = i % 64 ? 0.8 : 2.4;
-        g.beginPath();
-        g.moveTo(i, 0); g.lineTo(i, 256);
-        g.moveTo(0, i); g.lineTo(256, i);
-        g.stroke();
-      }
-    },
+  drawer(t) {
+    const g = tray(0.44, 0.17, 0.42, 0.018, mat({ color: '#a8784d', roughness: 0.6 }));
+    g.add(mesh(new THREE.SphereGeometry(0.018, 16, 12), mat({ color: '#e6c36a', roughness: 0.3 }), { at: [0, 0.09, 0.225] }));
+    g.userData.floor = t.floor;
+    return g;
   },
-  { name: 'Gold leaf', at: 90, color: '#eab62f', roughness: 0.28, metalness: 0.35 },
-];
+  plant: () => makePlant(),
+  lamp(t) {
+    const metal = mat({ color: COLORS.bin, roughness: 0.45 });
+    const g = new THREE.Group();
+    g.add(mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.025, 36), metal, { at: [0, 0.012, 0] }));
+    g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, t.floor, 12), metal, { at: [0, t.floor / 2, 0] }));
+    const shade = cup(t.radius, t.base, t.y - t.floor, both({ color: '#efe4cc', roughness: 0.7, emissive: '#ffb45e', emissiveIntensity: 0 }));
+    shade.position.y = t.floor;
+    const bulb = new THREE.PointLight('#ffb45e', 0, 5, 1.6);
+    bulb.position.y = t.y + 0.15;
+    g.add(shade, bulb);
+    g.userData = { shade: shade.children[0].material, bulb };
+    return g;
+  },
+  box(t) {
+    const card = mat({ color: '#c19a68', roughness: 0.95 });
+    const g = tray(0.44, t.y - t.floor, 0.36, 0.01, card);
+    for (const k of [-1, 1]) {
+      const flap = box(0.14, 0.008, 0.35, card, [k * 0.275, t.y - t.floor - 0.035, 0]);
+      flap.rotation.z = -k * 0.6;
+      g.add(flap);
+    }
+    g.userData.floor = t.floor;
+    return g;
+  },
+  vacuum(t) {
+    const g = new THREE.Group();
+    g.add(mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.085, 44), mat({ color: '#e9e6dd', roughness: 0.4 }), { at: [0, 0.055, 0] }));
+    g.add(mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.03, 44), mat({ color: '#565c57' }), { at: [0, 0.045, 0] }));
+    // Someone left a laundry basket on it.
+    const basket = cup(t.radius, t.base, t.y - 0.1, both({ color: '#6fa3a8', roughness: 0.8 }));
+    basket.position.y = 0.1;
+    g.add(basket, ring(t.radius, 0.012, mat({ color: '#5b8d92' }), t.y));
+    return g;
+  },
+  mug(t) {
+    const glaze = both({ color: '#2f5d62', roughness: 0.3 });
+    const g = cup(t.radius, t.base, t.y - t.floor, glaze);
+    const handle = mesh(new THREE.TorusGeometry(0.055, 0.014, 10, 24), glaze, { at: [t.radius + 0.03, (t.y - t.floor) / 2, 0] });
+    const coffee = mesh(new THREE.CircleGeometry(t.radius - 0.004, 32), mat({ color: '#3b2314', roughness: 0.25 }), { cast: false, at: [0, 0.06, 0] });
+    coffee.rotation.x = -Math.PI / 2;
+    g.add(handle, coffee, ring(t.radius, 0.008, glaze, t.y - t.floor));
+    g.userData.floor = t.floor;
+    return g;
+  },
+};
+
+function ballMaterial({ color = '#ffffff', paint, roughness = 0.95, metalness = 0, glow }) {
+  const m = mat({ color, roughness, metalness, flatShading: true, map: paint ? texture(256, 256, paint) : null });
+  if (glow) Object.assign(m, { emissive: new THREE.Color(glow), emissiveIntensity: 0.55 });
+  return m;
+}
+
+// Small pictures of balls, for choosing one.
+export function portraits(balls, size = 176) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
+  sun.position.set(-2, 3, 3);
+  scene.add(sun, new THREE.HemisphereLight('#f4f7ff', '#b3a48c', 1.9));
+  const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 4);
+  camera.position.z = 0.5;
+  const ball = new THREE.Mesh(paperGeometry());
+  ball.rotation.set(0.3, 0.5, 0.2);
+  scene.add(ball);
+  const pictures = balls.map((p) => {
+    ball.material = ballMaterial(p);
+    renderer.render(scene, camera);
+    ball.material.map?.dispose();
+    ball.material.dispose();
+    return canvas.toDataURL();
+  });
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return pictures;
+}
 
 // The light changes as a run goes on. from: baskets in this run.
 const HOURS = [
@@ -238,13 +373,20 @@ export class Scene {
     this.scene.background = new THREE.Color(COLORS.wall);
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
     this.push = 0;
-    this.wobble = { angle: 0, speed: 0, axis: 0 };
+    this.wobbles = new Map(); // by target; the bin has no id
     this.litter = [];
     this.#room();
     this.#light();
 
     this.bin = makeBin();
     this.bin.position.z = -2;
+    this.things = Object.fromEntries(TARGETS.map((t) => {
+      const thing = THINGS[t.id](t);
+      thing.position.set(t.x, thing.userData.floor ?? 0, -t.z);
+      this.scene.add(thing);
+      return [t.id, thing];
+    }));
+    this.scene.add(makeDesk(), makeBookcase());
     this.fans = [makeFan(1), makeFan(-1)];
     this.scene.add(this.bin, ...this.fans);
     this.paperGeo = paperGeometry();
@@ -253,6 +395,7 @@ export class Scene {
     this.paper.visible = false;
     this.scene.add(this.paper);
     this.#dust();
+    this.#prize();
     this.setNumber(0);
   }
 
@@ -261,9 +404,7 @@ export class Scene {
     floor.rotation.x = -Math.PI / 2;
     const wall = mesh(new THREE.PlaneGeometry(30, 9), mat({ color: COLORS.wall, roughness: 0.96 }), { cast: false, at: [0, 4.5, -WALL] });
     const skirting = mesh(new THREE.BoxGeometry(30, 0.14, 0.035), mat({ color: COLORS.white }), { at: [0, 0.07, -WALL + 0.02] });
-    const plant = makePlant();
-    plant.position.set(3.7, 0, -5.9);
-    this.scene.add(floor, wall, skirting, plant);
+    this.scene.add(floor, wall, skirting);
 
     // The run of baskets is painted on the wall, large enough to read mid-throw.
     this.numberCanvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 640 });
@@ -331,29 +472,122 @@ export class Scene {
     this.numberMap.needsUpdate = true;
   }
 
-  setPaper(index) {
-    const { color = '#ffffff', paint, roughness = 0.95, metalness = 0 } = PAPERS[index];
-    this.paperMat = mat({ color, roughness, metalness, flatShading: true, map: paint ? texture(256, 256, paint) : null });
+  setPaper(id) {
+    this.paperMat = ballMaterial(paper(id));
     this.paper.material = this.paperMat;
   }
 
-  hitBin(strength) {
-    this.wobble.speed += strength;
-    this.wobble.axis = Math.random() * Math.PI;
+  // id: the target that was hit, or nothing for the bin.
+  hit(id, strength) {
+    this.wobbles.set(id, { angle: 0, speed: strength, axis: Math.random() * Math.PI });
+    if (id === 'lamp') this.lit = 1;
   }
 
-  // A miss leaves its paper on the floor.
+  // Paper stays on the floor after a miss, and in a target after a hit.
   leave(ball) {
-    const m = mesh(this.paperGeo, this.paperMat, { at: [ball.x, BALL, -ball.z] });
+    const m = mesh(this.paperGeo, this.paperMat, { at: [ball.x, ball.y, -ball.z] });
     m.rotation.set(ball.spin, ball.spin * 0.7, 0);
-    this.scene.add(m);
+    const thing = this.things[ball.inside?.id];
+    if (thing) {
+      this.scene.updateMatrixWorld();
+      for (const old of this.litter.filter((l) => l.parent === thing)) this.#bin(old);
+      thing.worldToLocal(m.position);
+      thing.add(m);
+    } else this.scene.add(m);
     this.litter.push(m);
-    if (this.litter.length > 14) this.scene.remove(this.litter.shift());
+    if (this.litter.length > 14) this.#bin(this.litter[0]);
+  }
+
+  #bin(m) {
+    m.removeFromParent();
+    this.litter.splice(this.litter.indexOf(m), 1);
+  }
+
+  // The unlocked ball held up to the player, and the scraps thrown for it.
+  #prize() {
+    this.prize = mesh(this.paperGeo, this.paperMat, { cast: false, receive: false });
+    this.prize.visible = false;
+    this.camera.add(this.prize);
+    this.scene.add(this.camera);
+    const n = 150;
+    this.scraps = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.055, 0.038), both({ roughness: 0.9 }), n);
+    this.scraps.frustumCulled = false;
+    this.scraps.visible = false;
+    this.scrap = Array.from({ length: n }, () => ({}));
+    this.scene.add(this.scraps);
+  }
+
+  // from: the target that was hit, if any.
+  celebrate(id, from) {
+    this.prize.material = ballMaterial(paper(id));
+    this.show = { t: 0, leaving: 0 };
+    this.prize.visible = true;
+    if (calm.matches) return;
+    const at = (from ? this.things[from] : this.bin).position;
+    const top = from ? TARGETS.find((t) => t.id === from).y : BIN.height;
+    const colors = [COLORS.accent, COLORS.paper, '#eab62f', '#2f5d62', '#6f9b73'].map((c) => new THREE.Color(c));
+    this.scrap.forEach((s, i) => {
+      const a = Math.random() * 7, out = 0.3 + Math.random() * 1.5;
+      Object.assign(s, { x: at.x, y: top, z: at.z, vx: Math.cos(a) * out, vy: 2.6 + Math.random() * 3, vz: Math.sin(a) * out + 0.6, r: a, spin: 4 + Math.random() * 9 });
+      this.scraps.setColorAt(i, colors[i % colors.length]);
+    });
+    this.scraps.instanceColor.needsUpdate = true;
+    this.scraps.visible = true;
+    this.fluttering = 4;
+  }
+
+  putAway() {
+    if (this.show) this.show.leaving ||= 1e-6;
+  }
+
+  #celebration(dt) {
+    if (this.show) {
+      const s = this.show;
+      s.t += dt;
+      if (s.leaving) s.leaving += dt * 4;
+      // Springs out past its full size, then settles.
+      const grow = calm.matches ? 1 : 1 - Math.exp(-6 * s.t) * Math.cos(11 * s.t);
+      const size = Math.max(0, grow * (1 - s.leaving ** 2));
+      const wide = Math.min(1, this.camera.aspect * 0.9);
+      this.prize.scale.setScalar(2.1 * size * wide + 0.001);
+      this.prize.position.set(0, 0.17 * (this.camera.fov / 42) + (calm.matches ? 0 : 0.008 * Math.sin(s.t * 2.4)), -1.35);
+      this.prize.rotation.set(0.35, calm.matches ? 0.5 : s.t * 1.1 + 5 * Math.exp(-2.5 * s.t), 0.2);
+      if (s.leaving >= 1) {
+        this.prize.visible = false;
+        this.prize.material.map?.dispose();
+        this.prize.material.dispose();
+        this.show = null;
+      }
+    }
+    if (!this.scraps.visible) return;
+    this.fluttering -= dt;
+    this.scraps.visible = this.fluttering > 0;
+    const m = (this.pose ??= new THREE.Object3D());
+    this.scrap.forEach((s, i) => {
+      s.vy -= 5 * dt;
+      // Paper falls slowly once it has lost its push.
+      s.vy = Math.max(s.vy, -0.9);
+      if (s.y > 0.01) {
+        s.x += (s.vx + Math.sin(s.r) * 0.25) * dt;
+        s.y += s.vy * dt;
+        s.z += s.vz * dt;
+        s.r += s.spin * dt;
+        s.vx *= 1 - dt;
+        s.vz *= 1 - dt;
+      }
+      m.position.set(s.x, Math.max(0.01, s.y), Math.max(-WALL + 0.05, s.z));
+      m.rotation.set(s.r, s.r * 0.7, i);
+      m.scale.setScalar(Math.min(1, this.fluttering * 2));
+      m.updateMatrix();
+      this.scraps.setMatrixAt(i, m.matrix);
+    });
+    this.scraps.instanceMatrix.needsUpdate = true;
   }
 
   sweep() {
-    this.scene.remove(...this.litter);
+    for (const m of this.litter) m.removeFromParent();
     this.litter = [];
+    this.lit = 0;
   }
 
   // shift: how far right of centre to draw the room, as a share of the width.
@@ -386,10 +620,19 @@ export class Scene {
     const { bin } = this;
     bin.position.x += (game.bin.x - bin.position.x) * ease(9);
     bin.position.z += (-game.bin.z - bin.position.z) * ease(9);
-    const wb = this.wobble;
-    wb.speed += (-wb.angle * 260 - wb.speed * 9) * dt;
-    wb.angle += wb.speed * dt;
-    bin.rotation.set(wb.angle * Math.cos(wb.axis), 0, wb.angle * Math.sin(wb.axis));
+    for (const t of game.targets) if (t.drift) this.things[t.id].position.x = t.x;
+    for (const [id, wb] of this.wobbles) {
+      wb.speed += (-wb.angle * 260 - wb.speed * 9) * dt;
+      wb.angle += wb.speed * dt;
+      const thing = this.things[id] ?? bin;
+      // The drawer slides on its rails. Everything else rocks.
+      if (id === 'drawer') thing.position.z = -TARGETS.find((t) => t.id === id).z - Math.abs(wb.angle) * 0.9;
+      else thing.rotation.set(wb.angle * Math.cos(wb.axis), 0, wb.angle * Math.sin(wb.axis));
+    }
+    const { shade, bulb } = this.things.lamp.userData;
+    bulb.intensity += ((this.lit ? 3 : 0) - bulb.intensity) * ease(5);
+    shade.emissiveIntensity = bulb.intensity * 0.3;
+    this.#celebration(dt);
 
     for (const { userData: f } of this.fans) {
       const target = Math.sign(game.wind) === f.sign ? 6 + Math.abs(game.wind) * 5 : 0;

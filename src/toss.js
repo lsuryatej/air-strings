@@ -1,7 +1,9 @@
+import { Coach } from './coach.js';
 import { View } from './draw.js';
 import { Grip } from './grip.js';
-import { COMFORT, Game, SHEETS, WARMUP_THROWS, flick } from './toss-game.js';
-import { PAPERS, Scene } from './toss-scene.js';
+import { PAPERS, owned, paper } from './papers.js';
+import { COMFORT, Game, SHEETS, TARGETS, WARMUP_THROWS, flick } from './toss-game.js';
+import { Scene, portraits } from './toss-scene.js';
 import { Sounds } from './toss-sound.js';
 import { cameraProblem, runCamera } from './tracker.js';
 
@@ -18,15 +20,21 @@ const read = (key, fallback) => {
     return fallback;
   }
 };
-// style: { hand, mouse }, each { comfort, lean } from the warm-up. total: baskets over all runs, which unlocks papers.
-const saved = read('paper-toss-2', { best: 0, power: 1, total: 0, paper: 0 });
+// style: { hand, mouse }, each { comfort, lean } from the warm-up. total: baskets
+// over all runs. found: hidden targets hit. Both unlock balls. paper: the one in use.
+const saved = read('paper-toss-2', { best: 0, power: 1, total: 0 });
 saved.style ??= {};
+saved.found ??= [];
+if (typeof saved.paper === 'number') saved.paper = ['notepad', 'newspaper', 'blueprint', 'gold'][saved.paper]; // how it used to be saved
 delete saved.comfort; // measured in older ways
 delete saved.fit;
+const unlocked = (p) => owned(p, saved, TARGETS);
 const save = () => localStorage.setItem('paper-toss-2', JSON.stringify(saved));
 
 const scene = new Scene($('scene'));
 const lens = new View($('lens'));
+const demo = new Coach($('demo'), [...$('steps').children]);
+const reminder = new Coach($('coach'));
 document.fonts.load('700 640px Outfit', '0').then(() => {
   const n = scene.shown;
   scene.shown = undefined;
@@ -54,26 +62,25 @@ function say(text, ms = 1700) {
 function onGame(e) {
   if (e.type === 'in') {
     sounds.score(Math.max(1, e.streak));
-    scene.hitBin(1.6);
-    if (game.warmup) return say(game.warmup.length < WARMUP_THROWS ? 'In! Nice throw' : 'In! Now I know your throw', 1200);
+    scene.hit(e.id, 1.6);
+    if (game.warmup && !e.isNew) return say(game.warmup.length < WARMUP_THROWS ? 'In! Nice throw' : 'In! Now I know your throw', 1200);
     scene.setNumber(game.score);
-    say(e.centre ? 'Dead centre, +2' : e.streak > 1 ? `${e.streak} in a row` : 'In!');
-    saved.total++;
+    if (e.id) say(`${e.name[0].toUpperCase()}${e.name.slice(1)}, +${e.points}`);
+    else say(e.centre ? `Dead centre, +${e.points}` : e.streak > 1 ? `${e.streak} in a row` : 'In!');
+    const had = PAPERS.filter(unlocked);
+    if (!game.warmup) saved.total++;
     saved.best = game.best;
+    saved.found = game.found;
     save();
-    const won = PAPERS.findIndex((p) => p.at === saved.total);
-    if (won > 0) {
-      sounds.unlock();
-      usePaper(won);
-      say(`New paper: ${PAPERS[won].name}`, 2600);
-    }
+    prizes.push(...PAPERS.filter((p) => unlocked(p) && !had.includes(p)).map((ball) => ({ ball, from: ball.find === e.id ? e : null })));
+    if (!showing) nextPrize();
   } else if (e.type === 'miss') {
     if (game.warmup) say(`${e.why}, but that still helps`, 1200);
     else say(game.slump === 2 && e.sheets ? `${e.why}. Here's an easier one` : e.why, 2000);
   } else if (e.type === 'over') finish();
   else if (e.type === 'rim') {
     sounds.rim();
-    scene.hitBin(2.4);
+    scene.hit(e.id, 2.4);
   } else if (e.type === 'bounce') sounds.bounce();
   else if (e.type === 'calibrated') {
     saved.style[input] = { comfort: e.comfort, lean: e.lean };
@@ -82,18 +89,81 @@ function onGame(e) {
   }
 }
 
-function usePaper(index) {
-  saved.paper = index;
+function usePaper(id) {
+  saved.paper = paper(id).id;
   save();
-  scene.setPaper(index);
-  $('papers').replaceChildren(
-    ...PAPERS.map((p, i) => {
-      const o = new Option(saved.total >= p.at ? p.name : `${p.name}, at ${p.at} baskets`, i);
-      o.disabled = saved.total < p.at;
-      return o;
-    }),
-  );
-  $('papers').value = index;
+  scene.setPaper(saved.paper);
+  game.paper = paper(id);
+  drawShelf();
+}
+
+// The balls you can choose from. Hidden targets stay a secret until one is hit.
+let pictures = null;
+function drawShelf() {
+  if ($('balls').hidden) return;
+  pictures ??= portraits(PAPERS);
+  const shown = PAPERS.filter((p) => !p.find || saved.found.length);
+  $('shelf').replaceChildren(...shown.map((p) => {
+    const open = unlocked(p);
+    const el = document.createElement('button');
+    const img = Object.assign(new Image(), { src: pictures[PAPERS.indexOf(p)], alt: '' });
+    const label = document.createElement('span');
+    label.textContent = open ? p.name : p.at ? `${p.at - saved.total} more ${p.at - saved.total === 1 ? 'basket' : 'baskets'}` : 'Still hidden';
+    el.append(img, label);
+    el.disabled = !open;
+    el.setAttribute('aria-pressed', String(p.id === saved.paper));
+    el.onclick = () => {
+      usePaper(p.id);
+      sounds.crumple();
+    };
+    return el;
+  }));
+  const { name, note } = paper(saved.paper);
+  const left = TARGETS.length - saved.found.length;
+  const hidden = !saved.found.length ? '' : left ? ` Hidden targets found: ${saved.found.length} of ${TARGETS.length}.` : ' You found every hidden target.';
+  $('about').textContent = `${name}. ${note ?? 'Flies like plain paper.'}${hidden}`;
+}
+
+// New balls are shown one at a time, over the room.
+const prizes = [];
+let showing = null;
+function nextPrize() {
+  showing = prizes.shift();
+  if (!showing) return;
+  const { ball, from } = showing;
+  message.until = 0;
+  sounds.unlock();
+  usePaper(ball.id);
+  scene.celebrate(ball.id, from?.id);
+  $('win-line').textContent = from ? `You hit the ${from.name}. New ball unlocked!` : ball.find ? 'You found every hidden target!' : `${ball.at} baskets thrown. New ball unlocked!`;
+  $('win-name').setAttribute('aria-label', ball.name);
+  let i = 0;
+  $('win-name').replaceChildren(...ball.name.split(' ').map((word) => {
+    const w = document.createElement('span');
+    for (const letter of word) {
+      const el = document.createElement('i');
+      el.textContent = letter;
+      el.ariaHidden = 'true';
+      el.style.setProperty('--i', i++);
+      w.append(el);
+    }
+    return w;
+  }));
+  $('win-note').textContent = `${ball.note ? `${ball.note} ` : ''}It's in your hand now. Swap it any time under Balls.`;
+  $('win').className = '';
+  $('win').hidden = false;
+  showing.since = performance.now();
+}
+
+const PRIZE_MS = 5200;
+function endPrize() {
+  if (!showing || $('win').className) return;
+  $('win').className = 'leaving';
+  scene.putAway();
+  setTimeout(() => {
+    $('win').hidden = true;
+    nextPrize();
+  }, 320);
 }
 
 let bestBefore = 0;
@@ -108,11 +178,11 @@ function finish() {
   $('over-text').textContent = record
     ? bestBefore ? `You beat your old best of ${bestBefore}.` : 'Your first score to beat.'
     : short ? `${short} short of your best.` : 'Level with your best.';
-  const next = PAPERS.find((p) => p.at > saved.total);
+  const next = PAPERS.find((p) => p.at && !unlocked(p));
   $('unlock').hidden = !next;
   if (next) $('unlock').value = saved.total / next.at;
   const left = next && next.at - saved.total;
-  $('unlock-text').textContent = next ? `${left} more ${left === 1 ? 'basket unlocks' : 'baskets unlock'} ${next.name} paper` : 'Every paper unlocked.';
+  $('unlock-text').textContent = next ? `${left} more ${left === 1 ? 'basket unlocks' : 'baskets unlock'} a new ball: ${next.name}` : '';
   $('again').textContent = input === 'hand' ? 'Pinch to go again' : 'Go again';
   $('over').hidden = false;
 }
@@ -129,7 +199,11 @@ function newRun() {
 const place = (fx, fy) => ({ x: (fx - 0.5) * 2.2, y: 1.9 - fy * 1.25 });
 
 function pickUp(p, t) {
-  if (game.ball || held || !$('settings').hidden) return;
+  if (game.ball || held || panels.some((p) => !p.hidden)) return;
+  if (showing) {
+    if (t - showing.since < 1500) return; // let them see it first
+    endPrize();
+  }
   // Grabbing the next sheet is all it takes to play again.
   if (game.over) {
     if (t < readyAt) return;
@@ -169,8 +243,7 @@ function onHands(found, t) {
 
 const pointer = (e) => ({ x: e.clientX / innerWidth, y: (e.clientY / innerHeight) * ratio });
 $('scene').addEventListener('pointerdown', (e) => {
-  $('settings').hidden = true;
-  $('open-settings').setAttribute('aria-expanded', 'false');
+  openPanel(null);
   if (input !== 'mouse') return;
   pickUp(pointer(e), performance.now());
   $('scene').setPointerCapture(e.pointerId);
@@ -182,13 +255,13 @@ $('scene').addEventListener('pointercancel', () => input === 'mouse' && (held = 
 function prompt(t) {
   if (t < message.until) return message.text;
   if (game.ball || game.over) return '';
-  if (input === 'hand' && !grip.hand) return 'Hold a hand up so the camera can see it';
-  if (held) return 'Flick up and let go';
+  if (input === 'hand' && !grip.hand) return 'Hold one hand up where the camera can see it';
+  if (held) return input === 'hand' ? 'Now flick your hand up and open your fingers' : 'Now flick up and let go';
   if (input === 'hand' && grip.hand.fist) return 'Use your thumb and finger, like picking up a pin';
-  const how = input === 'hand' ? 'Pinch to pick up the paper' : 'Press, flick upward and let go';
+  const how = input === 'hand' ? 'Pinch your thumb and finger to pick up the paper' : 'Press and hold, flick the mouse up, then let go';
   if (!game.warmup) return how;
   const n = game.warmup.length;
-  return n ? `Warm-up ${n + 1} of ${WARMUP_THROWS}: again, just as naturally` : `Warm-up 1 of ${WARMUP_THROWS}: ${how.toLowerCase()}`;
+  return n ? `Warm-up ${n + 1} of ${WARMUP_THROWS}: same again, just as naturally` : `Warm-up 1 of ${WARMUP_THROWS}: ${how.toLowerCase()}`;
 }
 
 function render(t) {
@@ -197,21 +270,25 @@ function render(t) {
   last = t;
   const before = game.ball;
   game.update(dt);
-  if (before?.result === 'miss' && !game.ball && input) scene.leave(before);
+  if (before && !game.ball && input && (before.result === 'miss' || before.inside.id)) scene.leave(before);
+  if (showing && t - showing.since > PRIZE_MS) endPrize();
   if (!input && !calm.matches && t > nextDemo) {
     nextDemo = t + 3200;
     game.setUp();
     game.throw({ x: 0.35, y: 1.15 }, { vx: 0, vy: game.comfort * 0.5 });
   }
-  scene.draw(game, held, dt, input || innerWidth < 700 ? 0 : 0.16);
-  if (!input) return;
+  scene.draw(game, held, dt, input || innerWidth < 700 ? 0 : 0.27);
+  if (!input) return demo.draw(t, calm.matches);
 
+  const learning = input === 'hand' && game.warmup?.length === 0 && !game.ball && !calm.matches;
+  $('coach').hidden = !learning;
+  if (learning) reminder.draw(t);
   if (input === 'hand') {
     lens.begin(video, ratio, t);
     lens.px = Math.max(lens.px, lens.dpr * 0.6);
     if (grip.hand) lens.paperHand(grip.hand, grip.closed);
   }
-  const text = prompt(t);
+  const text = showing ? '' : prompt(t);
   $('message').hidden = !text;
   if ($('message').textContent !== text) $('message').textContent = text;
   $('best').textContent = game.best;
@@ -245,8 +322,8 @@ async function start(kind) {
     sounds ??= new Sounds();
     sounds.resume();
     if (kind === 'hand') await runCamera(video, { onStatus: status, onHands });
-    game = new Game({ best: saved.best, emit: onGame, typical: COMFORT[kind] });
-    game.power = saved.power;
+    game = new Game({ best: saved.best, emit: onGame, typical: COMFORT[kind], found: [...saved.found] });
+    Object.assign(game, { power: saved.power, paper: paper(saved.paper) });
     input = kind;
     $('intro').hidden = true;
     $('hud').hidden = false;
@@ -270,17 +347,23 @@ $('power').oninput = (e) => {
   saved.power = game.power = Number(e.target.value);
   save();
 };
-$('open-settings').onclick = () => {
-  $('settings').hidden = !$('settings').hidden;
-  $('open-settings').setAttribute('aria-expanded', String(!$('settings').hidden));
-};
+const openers = [...document.querySelectorAll('[data-opens]')];
+const panels = openers.map((b) => $(b.dataset.opens));
+function openPanel(id) {
+  openers.forEach((b, i) => {
+    panels[i].hidden = panels[i].id !== id;
+    b.setAttribute('aria-expanded', String(!panels[i].hidden));
+  });
+  if (id) held = null;
+  drawShelf();
+}
+for (const [i, b] of openers.entries()) b.onclick = () => openPanel(panels[i].hidden ? panels[i].id : null);
+addEventListener('keydown', (e) => e.key === 'Escape' && openPanel(null));
 $('again').onclick = () => newRun();
-$('papers').onchange = (e) => usePaper(Number(e.target.value));
 usePaper(saved.paper);
 $('training').hidden = !['localhost', '127.0.0.1'].includes(location.hostname); // it needs serve.py
 $('recalibrate').onclick = () => {
-  $('settings').hidden = true;
-  $('open-settings').setAttribute('aria-expanded', 'false');
+  openPanel(null);
   saved.power = game.power = 1;
   $('power').value = 1;
   warmUp();

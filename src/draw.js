@@ -7,11 +7,11 @@ const BONES = [
 const COLORS = ['#ffb3d9', '#ffc2b0', '#a9d8ff', '#ffd6a0', '#ffe9a0', '#c5f0a8', '#a5f0c8', '#fff0a6', '#cdbcff', '#a6ecf0', '#b5c4ff', '#f0b8ff'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Canvas, mirrored camera picture and hand skeleton, shared by both pages.
 // Facets of the palm and the joints of each finger, for the paper hand.
 const PALM = [['#d9d4c5', 0, 1, 5], ['#fffdf6', 0, 5, 9], ['#e6e1d3', 0, 9, 13], ['#cfcabb', 0, 13, 17]];
 const FINGERS = [[17, 18, 19, 20], [13, 14, 15, 16], [9, 10, 11, 12], [5, 6, 7, 8], [1, 2, 3, 4]];
 
+// Canvas, mirrored camera picture and tracked hand, shared by both pages.
 export class View {
   constructor(canvas) {
     this.canvas = canvas;
@@ -64,7 +64,7 @@ export class View {
 
   // The hand as folded paper, lit from the left. grip: a hand from grip.js.
   // Only for show: nothing reads this picture.
-  paperHand({ points, size: palm }, closed) {
+  paperHand({ points, size: palm }, closed, thick = 1) {
     const { g, size } = this;
     const at = (i) => [points[i].x * size, points[i].y * size];
     const face = (color, ...corners) => {
@@ -82,7 +82,7 @@ export class View {
       for (let i = 1; i < finger.length; i++) {
         const [a, b] = [at(finger[i - 1]), at(finger[i])];
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const width = (palm * size * (0.14 - i * 0.022)) / length;
+        const width = (palm * size * thick * (0.14 - i * 0.022)) / length;
         const [nx, ny] = [(a[1] - b[1]) * width, (b[0] - a[0]) * width];
         const end = i === finger.length - 1 ? 0.45 : 0.84; // fingertips narrow
         // Whichever side faces left catches the light.
