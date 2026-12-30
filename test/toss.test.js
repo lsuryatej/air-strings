@@ -123,7 +123,7 @@ test('every hidden target in every room can be found, and only the first hit is 
 test('throws near the bin, and warm-up throws, are never pulled to a hidden target', () => {
   for (const room of ROOMS) {
     for (const [p, a] of everyThrow()) {
-      if (Math.abs(a) <= 0.3 && p < 1.5) assert.equal(toss(p, a, { room }).end.id, undefined, `${room.id} ${p} ${a}`);
+      if (Math.abs(a) <= 0.18 && p < 1.5) assert.equal(toss(p, a, { room }).end.id, undefined, `${room.id} ${p} ${a}`);
     }
   }
   for (const a of [-0.9, 0.9]) assert.equal(toss(1.2, a, { warm: true }).end.id, undefined);

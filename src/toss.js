@@ -4,7 +4,7 @@ import { Grip } from './grip.js';
 import { THROWS, dayOf, resultText, throwsFor } from './daily.js';
 import { PAPERS, homeOf, owned, paper } from './papers.js';
 import { GOALS, ROOMS, room } from './rooms.js';
-import { COMFORT, Game, SHEETS, WARMUP_THROWS, flick } from './toss-game.js';
+import { AIM, COMFORT, Game, SHEETS, WARMUP_THROWS, flick } from './toss-game.js';
 import { Scene, portraits } from './toss-scene.js';
 import { Sounds } from './toss-sound.js';
 import { WALLS, tile, wall } from './walls.js';
@@ -59,9 +59,6 @@ let last = 0;
 let game = new Game(); // plays by itself behind the title
 let nextDemo = 900;
 let readyAt = 0; // a new run waits this long, so a leftover movement does not start it
-// Recorded aimed throws moved the thumb about one hand size sideways, which
-// should reach a bin near the wall.
-const AIM = 0.4;
 const grip = new Grip({ onRelease: (move) => held && release(move ? { vx: AIM * move.aim * move.speed, vy: move.speed } : { vx: 0, vy: 0 }) });
 
 function say(text, ms = 1700) {

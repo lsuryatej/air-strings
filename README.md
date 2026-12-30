@@ -27,6 +27,7 @@ Three goals, listed under **Games**, open a second room. The same panel has toda
 
 - `node tools/playtest.js` plays hundreds of runs with simulated players of three skill levels. The difficulty numbers are in `setUp()` and `assist` in `src/toss-game.js`.
 - `/train.html` is a 2 minute training room. It only works on your own computer. It saves hand positions, never video, to `recordings/`.
+- `node tools/targets.js study` (or `office`) throws at every hidden target the way recorded hands do, and shows how often each is hit and why the rest miss.
 - `node tools/read-flicks.js` shows how well the game caught the latest recording.
 
 ## Code

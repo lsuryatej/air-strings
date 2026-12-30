@@ -19,10 +19,17 @@ const BULLSEYE = 0.09; // metres from the middle of the bin for a bonus point
 const NEAREST = 2.1; // any closer needs a flick too gentle to tell from opening a hand
 const WEAK = 0.35; // share of a natural flick that is not a throw at all
 const NATURAL = 3.2; // metres a natural flick should carry
-const SIDEWAYS = 0.34; // aiming this far off the bin means aiming at something else
+const SIDEWAYS = 0.2; // aiming this far off the bin means aiming at something else: twice the stray of a straight throw
+const REACH = 2; // hidden targets stand further out than a thumb comfortably moves, so it counts for more
 const TRICKS = { furniture: 2, floor: 2, rim: 1 }; // bonus for going in off something
 const PULL = 0.9; // help towards a hidden target the first time, when it is a lucky find
+const AGAIN = 0.85; // and after that: they are small, so this does not fade like the bin's
+// Recorded aimed throws moved the thumb about one hand size sideways, which
+// should reach a bin near the wall.
+export const AIM = 0.4;
 export const COMFORT = { hand: 0.4, mouse: 1.75 }; // a typical flick, until the player has warmed up
+
+const outward = (aim) => Math.max(-1, Math.min(1, aim * REACH));
 
 // Launch speed that lands a windless throw from height y0 in an opening at
 // height y, z metres away.
@@ -115,7 +122,8 @@ export class Game {
     return this.daily ? {} : this.paper;
   }
 
-  // Help with power and direction fades with each basket. Wind is never corrected.
+  // Help with power and direction fades with each basket. Wind is only corrected
+  // for hidden targets.
   get assist() {
     if (this.warmup) return 0.85;
     if (this.daily) return 0.6;
@@ -125,7 +133,7 @@ export class Game {
   // What a throw is heading for: the bin, unless it clearly points at, or flies
   // on to, one of the hidden targets. Those not found yet win a close call.
   #headingFor(start, aim, own) {
-    const off = (c) => {
+    const off = (c, aim) => {
       const speed = perfectSpeed(start.y, c);
       const time = c.z / (speed * Math.cos(ANGLE));
       const x = c.x + (c.drift ?? 0) * time;
@@ -135,11 +143,11 @@ export class Game {
       if (side * lean > 0) side = Math.abs(side) > Math.abs(lean) ? side - lean : 0;
       return { target: { ...c, x }, side, power: own - speed };
     };
-    const bin = off(this.bin);
+    const bin = off(this.bin, aim);
     if (this.warmup || (Math.abs(bin.side) < SIDEWAYS && bin.power < 1.6)) return bin.target;
-    let best = { miss: 1, target: bin.target };
+    let best = { miss: 1.25, target: bin.target };
     for (const t of this.targets) {
-      const o = off(t);
+      const o = off(t, outward(aim));
       const miss = Math.hypot(o.side / 0.45, o.power / 2) * (this.found.includes(t.id) || t.drift ? 1.25 : 1);
       if (miss < best.miss && Math.abs(o.side) < Math.abs(bin.side) + 0.1) best = { miss, target: o.target };
     }
@@ -158,12 +166,12 @@ export class Game {
     const pointed = Math.max(-1, Math.min(1, aim - this.lean));
     const goal = this.#headingFor(start, pointed, own);
     const lucky = goal.id && !this.found.includes(goal.id);
-    const assist = lucky ? PULL : this.assist;
+    const assist = lucky ? PULL : goal.id ? AGAIN : this.assist;
     const perfect = perfectSpeed(start.y, goal);
     const speed = own + (perfect - own) * assist;
     const vz = speed * Math.cos(ANGLE);
-    const side = pointed * vz * 0.5;
-    const straight = ((goal.x - start.x) / goal.z) * vz - (lucky ? 0.11 * this.wind * (this.traits.wind ?? 1) * (goal.z / vz) : 0);
+    const side = (goal.id ? outward(pointed) : pointed) * vz * 0.5;
+    const straight = ((goal.x - start.x) / goal.z) * vz - (goal.id ? 0.11 * this.wind * (this.traits.wind ?? 1) * (goal.z / vz) : 0);
     this.ball = {
       x: start.x,
       y: start.y,
@@ -172,6 +180,7 @@ export class Game {
       vy: speed * Math.sin(ANGLE),
       vz,
       power: own / perfect,
+      goal: goal.id ?? 'bin', // what the throw was taken to be aimed at
       spin: 0,
       inside: null, // the bin or target it fell into
       centre: false,
