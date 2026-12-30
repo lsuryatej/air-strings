@@ -1,4 +1,4 @@
-// Paper toss rules and physics. Units: metres and seconds; x right, y up, z away.
+// Air Toss rules and physics. Units: metres and seconds; x right, y up, z away.
 // No DOM in here, so throws can be tested in Node.
 import { ROOMS } from './rooms.js';
 

@@ -181,7 +181,7 @@ test('daily throws are the same for everyone, fair, and end after five', () => {
   }
   assert.ok(g.over && g.marks.length === THROWS && g.best === 3);
   assert.equal(g.marks[0] === 'in' ? g.score : 1, 1, 'special balls score nothing extra');
-  assert.equal(resultText('2026-12-30', 1, ['in', 'miss', 'centre', 'find', 'miss'], 'x'), 'Paper Toss, 30 December: 1 point\n● ○ ◎ ◆ ○\nx');
+  assert.equal(resultText('2026-12-30', 1, ['in', 'miss', 'centre', 'find', 'miss'], 'x'), 'Air Toss, 30 December: 1 point\n● ○ ◎ ◆ ○\nx');
   g.newRun();
   assert.equal(g.daily, null);
 });

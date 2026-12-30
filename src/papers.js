@@ -269,7 +269,7 @@ export const PAPERS = [
           else if ((x + y) % 3) {
             g.fillStyle = '#2c5c93';
             g.font = '600 22px Outfit, sans-serif';
-            g.fillText('PAPERTOSS'[(x + y * 3) % 9], x * 32 + 9, y * 32 + 25);
+            g.fillText('AIRTOSS'[(x + y * 3) % 7], x * 32 + 9, y * 32 + 25);
           }
         }
       }

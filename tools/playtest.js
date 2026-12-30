@@ -1,4 +1,4 @@
-// Plays Paper Toss thousands of times with players of different skill, to show
+// Plays Air Toss thousands of times with players of different skill, to show
 // how hard each stage is.   node tools/playtest.js
 import { Game } from '../src/toss-game.js';
 

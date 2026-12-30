@@ -1,4 +1,4 @@
-# Air Strings and Paper Toss
+# Air Strings and Air Toss
 
 Two webcam hand-tracking toys. Play them at https://lsuryatej.github.io/air-strings/ or run them yourself. There is nothing to install.
 
@@ -15,7 +15,7 @@ Then open http://localhost:5190. An internet connection is needed to load Google
 
 To add a song, add a line to `src/songs.js`. Each step is `syllable note beats`.
 
-## Paper Toss (`/toss.html`)
+## Air Toss (`/air-toss.html`)
 
 Pinch the paper between thumb and finger, flick up and let go to throw. Three warm-up throws teach the game your strength and your straight-ahead. **Settings** adjusts it, repeats the warm-up or turns the sound off.
 
@@ -32,7 +32,7 @@ Three goals, listed under **Games**, open a second room. The same panel has toda
 
 ## Code
 
-- `hands.js`: follows hands and detects pinches, used by Air Strings. `grip.js`: pinch, throw strength and aim for Paper Toss. `tracker.js`: camera and hand model, which runs in `hand-worker.js` so slow phones keep drawing. `pace.js`: lowers the detail on devices that cannot keep up.
+- `hands.js`: follows hands and detects pinches, used by Air Strings. `grip.js`: pinch, throw strength and aim for Air Toss. `tracker.js`: camera and hand model, which runs in `hand-worker.js` so slow phones keep drawing. `pace.js`: lowers the detail on devices that cannot keep up.
 - `engine.js`, `music.js`, `synth.js`, `draw.js`: strings, notes, sound, visuals. `songs.js`, `learn.js`: song lessons.
 - `toss-game.js`: rules and physics. `rooms.js`: furniture, hidden targets and goals (spoilers). `daily.js`: the day's throws. `papers.js`, `walls.js`: balls and wallpapers. `toss-scene.js`: 3D room. `toss-sound.js`: effects. `coach.js`: the hand that shows how to throw.
 - `drills.js`, `train.js`, `flick-report.js`: training room and its analysis.

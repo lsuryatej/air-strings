@@ -4,7 +4,7 @@ import { tile, wall } from './walls.js';
 import { ROOMS } from './rooms.js';
 import { BALL, BIN, WALL } from './toss-game.js';
 
-// Everything you see in Paper Toss. All shapes and textures are made in code.
+// Everything you see in Air Toss. All shapes and textures are made in code.
 // The game's z points away from the player; three.js looks down negative z.
 const COLORS = { floor: '#b98f63', bin: '#2f3431', accent: '#e4572e', paper: '#fbf8f0', white: '#f1efe8' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');

@@ -6,6 +6,7 @@ export const dayOf = (date) => [date.getFullYear(), date.getMonth() + 1, date.ge
 // day: like 2026-12-30. Returns where the bin stands and how the wind blows for each throw.
 export function throwsFor(day) {
   let s = 2166136261;
+  // The game's first name. Changing it would change everyone's throws.
   for (const c of `paper toss ${day}`) s = Math.imul(s ^ c.charCodeAt(0), 16777619);
   const random = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -27,5 +28,5 @@ export function resultText(day, score, marks, link) {
   const [y, m, d] = day.split('-').map(Number);
   const date = new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
   const sign = { miss: '○', in: '●', centre: '◎', find: '◆' };
-  return `Paper Toss, ${date}: ${score} ${score === 1 ? 'point' : 'points'}\n${marks.map((k) => sign[k]).join(' ')}\n${link}`;
+  return `Air Toss, ${date}: ${score} ${score === 1 ? 'point' : 'points'}\n${marks.map((k) => sign[k]).join(' ')}\n${link}`;
 }

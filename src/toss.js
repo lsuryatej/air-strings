@@ -27,6 +27,7 @@ const read = (key, fallback) => {
 // style: { hand, mouse }, each { comfort, lean } from the warm-up. total: baskets
 // over all runs. found: hidden targets hit. Both unlock balls. paper: the one in use.
 // goals: those done, which open the second room. daily: { day, best, marks }.
+// Kept under the game's first name, so nobody loses their scores.
 const saved = read('paper-toss-2', { best: 0, power: 1, total: 0 });
 saved.style ??= {};
 saved.found ??= [];
@@ -527,7 +528,7 @@ $('daily').onclick = () => {
 $('copy').onclick = async () => {
   const { day, score, marks } = saved.daily;
   try {
-    await navigator.clipboard.writeText(resultText(day, score, marks, 'https://lsuryatej.github.io/air-strings/toss.html'));
+    await navigator.clipboard.writeText(resultText(day, score, marks, 'https://lsuryatej.github.io/air-strings/air-toss.html'));
     $('copy').textContent = 'Copied. Paste it to a friend';
   } catch {
     $('copy').textContent = 'The browser did not allow copying';
