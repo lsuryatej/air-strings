@@ -1,5 +1,7 @@
+import { ROOMS, room } from './rooms.js';
+
 // Every ball you can throw. at: total baskets that unlock it. find: the hidden
-// target that unlocks it. note: what makes it play differently, if anything.
+// target that unlocks it. all: the room whose targets must all be found. note: what makes it play differently, if anything.
 // wind: how hard the wind pushes it. bounce: it may land in off the floor.
 // soft: falls in when it clips a rim. extra: bonus points for each basket.
 const fill = (g, color) => {
@@ -163,7 +165,7 @@ export const PAPERS = [
   {
     id: 'map',
     name: 'Treasure map',
-    find: 'all',
+    all: 'study',
     paint(g) {
       fill(g, '#dcbc83');
       g.strokeStyle = '#7a4a22';
@@ -184,10 +186,151 @@ export const PAPERS = [
       }
     },
   },
+  {
+    id: 'memo',
+    name: 'Secret memo',
+    find: 'briefcase',
+    paint(g) {
+      fill(g, '#f3efe2');
+      g.fillStyle = '#2b2b2b';
+      for (let y = 14; y < 256; y += 18) {
+        g.fillRect(12, y, 60 + ((y * 3) % 50), 11);
+        g.fillRect(140, y, 40 + ((y * 7) % 60), y % 4 ? 3 : 11);
+      }
+      g.fillStyle = '#b3262e';
+      g.fillRect(0, 118, 256, 26);
+    },
+  },
+  {
+    id: 'printout',
+    name: 'Printout',
+    find: 'printer',
+    paint(g) {
+      fill(g, '#f7faf3');
+      lines(g, '#bfdcc0', 42, 21);
+      g.fillStyle = '#59645a';
+      for (let y = 6; y < 256; y += 11) for (let x = 24; x < 220; x += 9) if ((x * 7 + y * 3) % 5) g.fillRect(x, y, 5, 4);
+      dots(g, '#8c968d', 256, 5);
+    },
+  },
+  {
+    id: 'origami',
+    name: 'Origami',
+    find: 'bowl',
+    note: 'Folded tight. Wind hardly moves it.',
+    wind: 0.3,
+    paint(g) {
+      fill(g, '#1f6f78');
+      g.strokeStyle = '#f3e3c3';
+      g.lineWidth = 4;
+      for (let y = 0; y <= 288; y += 32) {
+        for (let x = (y / 32) % 2 ? 0 : 32; x <= 288; x += 64) {
+          for (const k of [30, 20, 10]) {
+            g.beginPath();
+            g.arc(x, y, k, Math.PI, 0);
+            g.stroke();
+          }
+        }
+      }
+    },
+  },
+  {
+    id: 'roadmap',
+    name: 'Road map',
+    find: 'helmet',
+    paint(g) {
+      fill(g, '#e6ead2');
+      g.fillStyle = '#a9cfe0';
+      g.fillRect(150, 0, 60, 256);
+      for (const [color, width, points] of [
+        ['#ffffff', 9, [[0, 40], [256, 70]]], ['#ffffff', 9, [[60, 0], [90, 256]]], ['#ffffff', 9, [[0, 200], [256, 170]]],
+        ['#e58a2e', 15, [[0, 120], [110, 100], [256, 130]]], ['#c23b34', 11, [[230, 0], [120, 140], [130, 256]]],
+      ]) {
+        g.strokeStyle = color;
+        g.lineWidth = width;
+        g.beginPath();
+        points.forEach((p) => g.lineTo(...p));
+        g.stroke();
+      }
+    },
+  },
+  {
+    id: 'crossword',
+    name: 'Crossword',
+    find: 'pens',
+    paint(g) {
+      fill(g, '#fbfaf5');
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          g.strokeStyle = g.fillStyle = '#24262a';
+          g.lineWidth = 2;
+          g.strokeRect(x * 32, y * 32, 32, 32);
+          if ((x * 3 + y * 5) % 7 < 2) g.fillRect(x * 32, y * 32, 32, 32);
+          else if ((x + y) % 3) {
+            g.fillStyle = '#2c5c93';
+            g.font = '600 22px Outfit, sans-serif';
+            g.fillText('PAPERTOSS'[(x + y * 3) % 9], x * 32 + 9, y * 32 + 25);
+          }
+        }
+      }
+    },
+  },
+  {
+    id: 'airmail',
+    name: 'Air mail',
+    find: 'cart',
+    note: 'Light. Wind pushes it more, but baskets score 1 extra.',
+    wind: 1.6,
+    extra: 1,
+    paint(g) {
+      fill(g, '#f8f5ec');
+      for (const top of [0, 118]) {
+        for (let x = -20; x < 256; x += 56) {
+          for (const [k, color] of [[0, '#b3262e'], [28, '#2c5c93']]) {
+            g.fillStyle = color;
+            g.beginPath();
+            g.moveTo(x + k, top + 22); g.lineTo(x + k + 10, top); g.lineTo(x + k + 26, top); g.lineTo(x + k + 16, top + 22);
+            g.fill();
+          }
+        }
+      }
+      g.fillStyle = '#4a4a48';
+      for (const [x, y, w] of [[90, 60, 90], [90, 76, 110], [90, 92, 60], [90, 180, 100], [90, 196, 70]]) g.fillRect(x, y, w, 4);
+    },
+  },
+  {
+    id: 'chart',
+    name: 'Star chart',
+    all: 'office',
+    note: 'Glows in the dark.',
+    glow: '#33508f',
+    paint(g) {
+      fill(g, '#1c2747');
+      g.strokeStyle = '#8fa3d6';
+      g.lineWidth = 2.5;
+      let last = null;
+      for (let i = 0; i < 34; i++) {
+        const at = [(i * 83) % 256, (i * 57 + 20) % 256];
+        g.fillStyle = i % 4 ? '#f4f1de' : '#ffd166';
+        g.beginPath();
+        g.arc(...at, i % 4 ? 4 : 8, 0, 7);
+        g.fill();
+        if (last && i % 3) {
+          g.beginPath();
+          g.moveTo(...last); g.lineTo(...at);
+          g.stroke();
+        }
+        last = at;
+      }
+    },
+  },
 ];
 
 export const paper = (id) => PAPERS.find((p) => p.id === id) ?? PAPERS[0];
 
 // total: baskets thrown so far. found: ids of hidden targets hit so far.
-export const owned = (p, { total, found }, targets) =>
-  p.find === 'all' ? targets.every((t) => found.includes(t.id)) : p.find ? found.includes(p.find) : total >= p.at;
+export const owned = (p, { total, found }) =>
+  p.all ? room(p.all).targets.every((t) => found.includes(t.id)) : p.find ? found.includes(p.find) : total >= p.at;
+
+// Finding a target, or all of them, in this room unlocks the ball. Nothing for the others.
+export const homeOf = (p) => (p.all ? room(p.all) : p.find ? ROOMS.find((r) => r.targets.some((t) => t.id === p.find)) : null);

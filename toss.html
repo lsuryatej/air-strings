@@ -40,6 +40,7 @@
       <a href="train.html" id="training" hidden>Training room</a>
       <a href="./">Air Strings</a>
       <button data-opens="help" aria-expanded="false" aria-controls="help">How to play</button>
+      <button data-opens="games" aria-expanded="false" aria-controls="games">Games</button>
       <button data-opens="balls" aria-expanded="false" aria-controls="balls">Balls and walls</button>
       <button data-opens="settings" aria-expanded="false" aria-controls="settings">Throw settings</button>
     </div>
@@ -58,6 +59,18 @@
         <dt>Points</dt><dd>1 for a basket, 2 for dead centre. Going in off the rim scores 1 extra. Each miss uses up a sheet, and you have three.</dd>
         <dt>Hand not picked up</dt><dd>Check the small camera picture. Your whole hand should be in it, with light in front of you and not behind.</dd>
       </dl>
+    </section>
+    <section id="games" class="sheet" hidden>
+      <h3>Choose your room</h3>
+      <div id="rooms"></div>
+      <div id="goals">
+        <p>Do each of these once to open the night office:</p>
+        <ul id="goal-list"></ul>
+      </div>
+      <h3>Today's five throws</h3>
+      <p>Everyone gets the same five throws, and they change every day. Every ball flies the same here.</p>
+      <p id="daily-best"></p>
+      <button id="daily"></button>
     </section>
     <section id="balls" class="sheet" hidden>
       <h3>Choose your ball</h3>
@@ -79,6 +92,8 @@
       <progress id="unlock" value="0" aria-labelledby="unlock-text"></progress>
       <p id="unlock-text"></p>
       <button id="again" class="primary"></button>
+      <button id="copy"></button>
+      <button id="leave">Back to normal runs</button>
     </section>
     <section id="win" role="status" hidden>
       <p id="win-line"></p>

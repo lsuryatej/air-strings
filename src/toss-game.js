@@ -1,30 +1,14 @@
 // Paper toss rules and physics. Units: metres and seconds; x right, y up, z away.
 // No DOM in here, so throws can be tested in Node.
+import { ROOMS } from './rooms.js';
+
 export const BIN = { radius: 0.28, base: 0.2, height: 0.62 };
 export const BALL = 0.07;
 export const WALL = 7; // how far away the back wall is
 
-// Ordinary things in the room that also catch paper. Nothing on screen says so:
-// players find out by hitting one. y: height of the opening. floor: its inside
-// bottom. drift: metres per second it moves to the right.
-export const TARGETS = [
-  { id: 'boot', name: 'rain boot', points: 2, x: -1.55, z: 3.3, y: 0.42, floor: 0.02, radius: 0.15, base: 0.13 },
-  { id: 'drawer', name: 'open drawer', points: 2, x: 1.5, z: 4.22, y: 0.68, floor: 0.5, radius: 0.19, base: 0.19 },
-  { id: 'plant', name: 'plant pot', points: 3, x: 2.75, z: 5.4, y: 0.42, floor: 0.36, radius: 0.26, base: 0.24 },
-  { id: 'lamp', name: 'floor lamp', points: 3, x: -1.4, z: 4.4, y: 1.5, floor: 1.32, radius: 0.22, base: 0.1 },
-  { id: 'box', name: 'box on the bookcase', points: 4, x: -2.4, z: 5.4, y: 1.55, floor: 1.31, radius: 0.2, base: 0.2 },
-  { id: 'vacuum', name: 'robot vacuum', points: 4, x: -5, z: 6.1, y: 0.32, floor: 0.12, radius: 0.2, base: 0.15, drift: 0.45 },
-  { id: 'mug', name: 'coffee mug', points: 5, x: 2.12, z: 4.72, y: 0.97, floor: 0.77, radius: 0.12, base: 0.11 },
-];
 const ROAM = 5; // the vacuum turns up at one side and leaves at the other, this far out
 const AWAY = 9; // seconds it stays out of the room
 
-// Furniture that paper bounces off: middle, then half sizes.
-export const SOLIDS = [
-  { x: 1.85, y: 0.745, z: 4.8, w: 0.7, h: 0.025, d: 0.36 }, // desk top
-  { x: 1.5, y: 0.6, z: 4.8, w: 0.24, h: 0.12, d: 0.36 }, // drawer unit
-  { x: -2.4, y: 0.65, z: 5.4, w: 0.45, h: 0.65, d: 0.16 }, // bookcase
-];
 const G = 9.8;
 const ANGLE = (55 * Math.PI) / 180; // every throw leaves at this slope
 const STEP = 1 / 240;
@@ -63,10 +47,10 @@ export function flick(history, t) {
 }
 
 export class Game {
-  constructor({ random = Math.random, best = 0, emit = () => {}, typical = COMFORT.mouse, found = [] } = {}) {
+  constructor({ random = Math.random, best = 0, emit = () => {}, typical = COMFORT.mouse, found = [], room = ROOMS[0] } = {}) {
     Object.assign(this, { random, best, emit, typical, found, ball: null });
     this.paper = {}; // what the ball in hand does differently, from papers.js
-    this.targets = TARGETS.map((t) => ({ ...t }));
+    this.enter(room);
     this.comfort = typical; // this player's natural flick speed
     this.lean = 0; // how far to one side they point when aiming straight
     this.power = 1; // their own adjustment on top
@@ -74,13 +58,21 @@ export class Game {
     this.newRun();
   }
 
-  newRun() {
+  enter(room) {
+    this.room = room;
+    this.targets = room.targets.map((t) => ({ ...t }));
+  }
+
+  // daily: a fixed list of throws to play instead of an endless run.
+  newRun(daily = null) {
+    this.daily = daily;
+    this.marks = []; // how each daily throw went
     this.over = false;
     this.score = 0;
     this.baskets = 0; // sets the difficulty
     this.streak = 0;
     this.slump = 0; // misses in a row
-    this.sheets = SHEETS;
+    this.sheets = daily?.length ?? SHEETS;
     this.setUp();
   }
 
@@ -98,6 +90,12 @@ export class Game {
     this.ball = null;
     this.bin = { ...BIN, x: 0, z: NATURAL, y: BIN.height, floor: 0 };
     this.wind = 0;
+    if (this.daily) {
+      const { x, z, wind } = this.daily[this.marks.length] ?? { x: 0, z: NATURAL, wind: 0 };
+      Object.assign(this.bin, { x, z });
+      this.wind = wind;
+      return;
+    }
     if (this.warmup || this.slump >= 2) return;
     const either = () => this.random() * 2 - 1;
     if (n >= 2) {
@@ -112,9 +110,15 @@ export class Game {
     }
   }
 
+  // Every ball flies the same in the daily throws, so scores can be compared.
+  get traits() {
+    return this.daily ? {} : this.paper;
+  }
+
   // Help with power and direction fades with each basket. Wind is never corrected.
   get assist() {
     if (this.warmup) return 0.85;
+    if (this.daily) return 0.6;
     return Math.max(0.35, 0.75 - this.baskets * 0.02) + (this.slump >= 2 ? 0.15 : 0);
   }
 
@@ -159,7 +163,7 @@ export class Game {
     const speed = own + (perfect - own) * assist;
     const vz = speed * Math.cos(ANGLE);
     const side = pointed * vz * 0.5;
-    const straight = ((goal.x - start.x) / goal.z) * vz - (lucky ? 0.11 * this.wind * (this.paper.wind ?? 1) * (goal.z / vz) : 0);
+    const straight = ((goal.x - start.x) / goal.z) * vz - (lucky ? 0.11 * this.wind * (this.traits.wind ?? 1) * (goal.z / vz) : 0);
     this.ball = {
       x: start.x,
       y: start.y,
@@ -208,7 +212,7 @@ export class Game {
     b.age += STEP;
     const before = b.y;
     const flying = b.y > BALL || Math.abs(b.vy) > 0.3;
-    if (flying && !b.inside) b.vx += this.wind * 0.22 * (this.paper.wind ?? 1) * STEP;
+    if (flying && !b.inside) b.vx += this.wind * 0.22 * (this.traits.wind ?? 1) * STEP;
     b.vy -= G * STEP;
     b.x += b.vx * STEP;
     b.y += b.vy * STEP;
@@ -218,7 +222,7 @@ export class Game {
     if (b.inside) this.#rattle(b, b.inside);
     else {
       for (const c of [this.bin, ...this.targets]) this.#meet(b, c, before);
-      for (const s of SOLIDS) this.#knock(b, s);
+      for (const s of this.room.solids) this.#knock(b, s);
       if (b.z > WALL - BALL && b.vz > 0) {
         b.vz *= -0.35;
         this.emit({ type: 'bounce' });
@@ -228,7 +232,7 @@ export class Game {
     const ground = (b.inside?.floor ?? 0) + BALL;
     if (b.y < ground) {
       b.y = ground;
-      const lively = this.paper.bounce && !b.inside && !b.bounced;
+      const lively = this.traits.bounce && !b.inside && !b.bounced;
       const landed = b.vy < -0.6;
       if (landed) this.emit({ type: 'bounce' });
       b.vy = landed ? -b.vy * (lively ? 0.72 : 0.3) : 0;
@@ -273,7 +277,7 @@ export class Game {
       }
       // Clips the rim: kicks away from the centre line of the rim it hit.
       b.off ??= 'rim';
-      const out = r > c.radius && !this.paper.soft ? 1 : -1;
+      const out = r > c.radius && !this.traits.soft ? 1 : -1;
       b.y = c.y;
       b.vy = Math.abs(b.vy) * 0.4;
       b.vx = b.vx * 0.3 + (dx / r) * out * 0.7;
@@ -320,7 +324,7 @@ export class Game {
     if (result === 'in') {
       const { id, name } = b.inside;
       const trick = b.off;
-      const points = (id ? b.inside.points : b.centre ? 2 : 1) + (TRICKS[trick] ?? 0) + (this.paper.extra ?? 0);
+      const points = (id ? b.inside.points : b.centre ? 2 : 1) + (TRICKS[trick] ?? 0) + (this.traits.extra ?? 0);
       const isNew = Boolean(id) && !this.found.includes(id);
       if (isNew) this.found.push(id);
       if (!this.warmup) {
@@ -329,7 +333,8 @@ export class Game {
       }
       this.streak++;
       this.slump = 0;
-      this.best = Math.max(this.best, this.score);
+      if (this.daily) this.#mark(id ? 'find' : b.centre ? 'centre' : 'in');
+      else this.best = Math.max(this.best, this.score);
       this.emit({ type: 'in', points, centre: b.centre, streak: this.streak, id, name, isNew, trick });
       return;
     }
@@ -337,10 +342,16 @@ export class Game {
     const wide = b.x - this.bin.x;
     const why = Math.abs(wide) > Math.abs(long) ? (wide > 0 ? 'Too far right' : 'Too far left') : long > 0 ? 'Too hard' : 'Too soft';
     this.streak = 0;
-    if (!this.warmup) {
+    if (this.daily) this.#mark('miss');
+    else if (!this.warmup) {
       this.slump++;
       this.sheets--;
     }
     this.emit({ type: 'miss', why, sheets: this.sheets });
+  }
+  // Each daily throw uses up a sheet, in or not.
+  #mark(how) {
+    this.marks.push(how);
+    this.sheets--;
   }
 }

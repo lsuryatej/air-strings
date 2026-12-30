@@ -72,6 +72,18 @@ h3 { font-size: 20px; line-height: 1.2; }
 #help dt { font-weight: 600; }
 #help dd { margin: 0 0 10px; color: var(--soft); }
 
+#rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#games button, #over #copy, #over #leave { background: #e9e5d8; }
+#games button:not(:disabled):hover, #over #copy:hover, #over #leave:hover { background: #dfdaca; }
+#rooms [aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
+#games p { color: var(--soft); }
+#goals { display: grid; gap: 10px; }
+#goal-list { list-style: none; padding: 0; display: grid; gap: 8px; }
+#goal-list li { padding-left: 32px; color: var(--ink); }
+#goal-list li::before { content: ''; width: 20px; height: 20px; left: 0; top: 2px; background: none; box-shadow: inset 0 0 0 2px #b9b4a3; }
+#goal-list .done::before { box-shadow: none; background: #4d7a52 url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+.unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+
 #shelf, #rolls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #balls button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 4px 10px; font-size: 14px; line-height: 1.2; background: none; }
 #balls button:not(:disabled):hover { background: #efebdf; }
@@ -187,7 +199,7 @@ h3 { font-size: 20px; line-height: 1.2; }
 }
 h2 { font-size: 38px; line-height: 1.05; letter-spacing: -0.025em; font-weight: 700; }
 #over p { color: var(--soft); }
-#over button { margin-top: 10px; }
+#over .primary { margin-top: 10px; }
 progress { appearance: none; width: 100%; height: 8px; margin-top: 8px; border: 0; border-radius: 4px; overflow: hidden; background: #e3dfd2; }
 progress::-webkit-progress-bar { background: #e3dfd2; }
 progress::-webkit-progress-value { background: #6f9b73; }

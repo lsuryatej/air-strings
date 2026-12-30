@@ -1,8 +1,10 @@
 import { Coach } from './coach.js';
 import { View } from './draw.js';
 import { Grip } from './grip.js';
-import { PAPERS, owned, paper } from './papers.js';
-import { COMFORT, Game, SHEETS, TARGETS, WARMUP_THROWS, flick } from './toss-game.js';
+import { THROWS, dayOf, resultText, throwsFor } from './daily.js';
+import { PAPERS, homeOf, owned, paper } from './papers.js';
+import { GOALS, ROOMS, room } from './rooms.js';
+import { COMFORT, Game, SHEETS, WARMUP_THROWS, flick } from './toss-game.js';
 import { Scene, portraits } from './toss-scene.js';
 import { Sounds } from './toss-sound.js';
 import { WALLS, tile, wall } from './walls.js';
@@ -23,15 +25,19 @@ const read = (key, fallback) => {
 };
 // style: { hand, mouse }, each { comfort, lean } from the warm-up. total: baskets
 // over all runs. found: hidden targets hit. Both unlock balls. paper: the one in use.
+// goals: those done, which open the second room. daily: { day, best, marks }.
 const saved = read('paper-toss-2', { best: 0, power: 1, total: 0 });
 saved.style ??= {};
 saved.found ??= [];
+saved.goals ??= [];
 if (typeof saved.paper === 'number') saved.paper = ['notepad', 'newspaper', 'blueprint', 'gold'][saved.paper]; // how it used to be saved
 delete saved.comfort; // measured in older ways
 delete saved.fit;
-const unlocked = (p) => owned(p, saved, TARGETS);
-const PRIZES = [...PAPERS.map((ball) => ({ ball })), ...WALLS.map((w) => ({ wall: w }))];
-const isOpen = (p) => unlocked(p.ball ?? p.wall);
+const unlocked = (p) => owned(p, saved);
+const roomIsOpen = (r) => !r.locked || GOALS.every((g) => saved.goals.includes(g.id));
+const PRIZES = [...PAPERS.map((ball) => ({ ball })), ...WALLS.map((w) => ({ wall: w })), ...ROOMS.map((r) => ({ room: r }))];
+const isOpen = (p) => (p.room ? roomIsOpen(p.room) : unlocked(p.ball ?? p.wall));
+if (!roomIsOpen(room(saved.room))) delete saved.room;
 const save = () => localStorage.setItem('paper-toss-2', JSON.stringify(saved));
 
 const scene = new Scene($('scene'));
@@ -74,6 +80,14 @@ function onGame(e) {
     else say(e.centre ? `Dead centre, +${e.points}` : e.streak > 1 ? `${e.streak} in a row` : 'In!');
     const had = PRIZES.filter(isOpen);
     if (!game.warmup) saved.total++;
+    if (!game.warmup && !game.daily) {
+      for (const g of GOALS) {
+        if (saved.goals.includes(g.id) || !g.done(e, game)) continue;
+        saved.goals.push(g.id);
+        const left = GOALS.length - saved.goals.length;
+        if (left) say(`Done: ${g.name.toLowerCase()}! ${left} more to open a new room`, 3200);
+      }
+    }
     saved.best = game.best;
     saved.found = game.found;
     save();
@@ -82,6 +96,7 @@ function onGame(e) {
     if (!showing) nextPrize();
   } else if (e.type === 'miss') {
     if (game.warmup) say(`${e.why}, but that still helps`, 1200);
+    else if (game.daily) say(e.why);
     else say(game.slump === 2 && e.sheets ? `${e.why}. Here's an easier one` : e.why, 2000);
   } else if (e.type === 'over') finish();
   else if (e.type === 'rim') {
@@ -110,6 +125,45 @@ function useWall(id) {
   drawShelf();
 }
 
+// The daily throws are always in the study, so everyone has the same room.
+function enter(r) {
+  scene.setRoom(r);
+  game.enter(r);
+}
+
+const today = () => dayOf(new Date());
+const dailyBest = () => (saved.daily?.day === today() ? saved.daily : null);
+function drawGames() {
+  if ($('games').hidden) return;
+  const learning = Boolean(game.warmup);
+  $('rooms').replaceChildren(...ROOMS.map((r) => {
+    const el = document.createElement('button');
+    el.disabled = learning || !roomIsOpen(r);
+    el.textContent = r.name;
+    el.setAttribute('aria-pressed', String(!game.daily && r.id === game.room.id));
+    el.onclick = () => {
+      saved.room = r.id;
+      save();
+      openPanel(null);
+      newRun();
+    };
+    return el;
+  }));
+  const open = ROOMS.every(roomIsOpen);
+  $('goals').hidden = open;
+  $('goal-list').replaceChildren(...GOALS.map((g) => {
+    const el = document.createElement('li');
+    const done = saved.goals.includes(g.id);
+    el.className = done ? 'done' : '';
+    el.append(g.name, Object.assign(document.createElement('span'), { className: 'unseen', textContent: done ? ', done' : ', not done yet' }));
+    return el;
+  }));
+  const best = dailyBest();
+  $('daily-best').textContent = learning ? 'Finish your warm-up throws first.' : best ? `Your best today: ${best.score}. New throws tomorrow.` : 'You have not played today yet.';
+  $('daily').disabled = learning;
+  $('daily').textContent = best ? 'Play them again' : "Play today's throws";
+}
+
 // The balls and wallpapers you can choose from. Hidden targets stay a secret until one is hit.
 let pictures = null;
 let tiles = null;
@@ -130,13 +184,17 @@ function choice(p, src, chosen, use) {
 function drawShelf() {
   if ($('balls').hidden) return;
   pictures ??= portraits(PAPERS);
-  const shown = PAPERS.filter((p) => !p.find || saved.found.length);
+  // A room's balls are listed once something in it has been found.
+  const known = (r) => r.targets.some((t) => saved.found.includes(t.id));
+  const shown = PAPERS.filter((p) => !homeOf(p) || known(homeOf(p)));
   tiles ??= WALLS.map((w) => tile(w, document.createElement('canvas')).toDataURL());
   $('rolls').replaceChildren(...WALLS.map((w) => choice(w, tiles[WALLS.indexOf(w)], saved.wall, () => useWall(w.id))));
   $('shelf').replaceChildren(...shown.map((p) => choice(p, pictures[PAPERS.indexOf(p)], saved.paper, () => usePaper(p.id))));
   const { name, note } = paper(saved.paper);
-  const left = TARGETS.length - saved.found.length;
-  const hidden = !saved.found.length ? '' : left ? ` Hidden targets found: ${saved.found.length} of ${TARGETS.length}.` : ' You found every hidden target.';
+  const hidden = ROOMS.filter(known).map((r) => {
+    const n = r.targets.filter((t) => saved.found.includes(t.id)).length;
+    return n === r.targets.length ? ` You found every hidden target in the ${r.name.toLowerCase()}.` : ` Hidden targets found in the ${r.name.toLowerCase()}: ${n} of ${r.targets.length}.`;
+  }).join('');
   $('about').textContent = `${name}. ${note ?? 'Flies like plain paper.'}${hidden}`;
 }
 
@@ -146,14 +204,14 @@ let showing = null;
 function nextPrize() {
   showing = prizes.shift();
   if (!showing) return;
-  const { ball, wall: paperRoll, from } = showing;
-  const item = ball ?? paperRoll;
+  const { ball, wall: paperRoll, room: opened, from } = showing;
+  const item = ball ?? paperRoll ?? opened;
   message.until = 0;
   sounds.unlock();
   if (ball) usePaper(ball.id);
-  else useWall(paperRoll.id);
+  else if (paperRoll) useWall(paperRoll.id);
   scene.celebrate(showing, from?.id);
-  $('win-line').textContent = from ? `You hit the ${from.name}. New ball unlocked!` : ball?.find ? 'You found every hidden target!' : `${item.at} baskets thrown. New ${ball ? 'ball' : 'wallpaper'} unlocked!`;
+  $('win-line').textContent = opened ? 'All three goals done. New room unlocked!' : from ? `You hit the ${from.name}. New ball unlocked!` : ball?.all ? `You found every hidden target in the ${homeOf(ball).name.toLowerCase()}!` : `${item.at} baskets thrown. New ${ball ? 'ball' : 'wallpaper'} unlocked!`;
   $('win-name').setAttribute('aria-label', item.name);
   let i = 0;
   $('win-name').replaceChildren(...item.name.split(' ').map((word) => {
@@ -167,7 +225,7 @@ function nextPrize() {
     }
     return w;
   }));
-  $('win-note').textContent = `${item.note ? `${item.note} ` : ''}${ball ? "It's in your hand now." : "It's on your wall now."} Swap it any time under Balls and walls.`;
+  $('win-note').textContent = opened ? 'Go there from Games. It hides targets of its own.' : `${item.note ? `${item.note} ` : ''}${ball ? "It's in your hand now." : "It's on your wall now."} Swap it any time under Balls and walls.`;
   $('win').className = '';
   $('win').hidden = false;
   showing.since = performance.now();
@@ -189,7 +247,21 @@ function finish() {
   sounds.over();
   message.until = 0;
   readyAt = performance.now() + 900;
-  const { score } = game;
+  const { score, daily } = game;
+  $('copy').hidden = $('leave').hidden = !daily;
+  $('again').textContent = input === 'hand' ? 'Pinch to go again' : 'Go again';
+  $('over').hidden = false;
+  if (daily) {
+    const old = dailyBest();
+    if (!old || score > old.score) saved.daily = { day: today(), score, marks: game.marks };
+    save();
+    $('over-title').textContent = `${score} ${score === 1 ? 'point' : 'points'} today`;
+    $('over-text').textContent = !old ? 'Your first try today. You can try to beat it.' : score > old.score ? `Better than your ${old.score} from before.` : `Your best today is ${old.score}.`;
+    $('unlock').hidden = true;
+    $('unlock-text').textContent = '';
+    $('copy').textContent = 'Copy my best result';
+    return;
+  }
   const record = score > bestBefore;
   $('over-title').textContent = record ? `New best: ${score}` : `${score} ${score === 1 ? 'point' : 'points'}`;
   const short = bestBefore - score;
@@ -201,16 +273,16 @@ function finish() {
   if (next) $('unlock').value = saved.total / next.at;
   const left = next && next.at - saved.total;
   $('unlock-text').textContent = next ? `${left} more ${left === 1 ? 'basket unlocks' : 'baskets unlock'} a new ${PAPERS.includes(next) ? 'ball' : 'wallpaper'}: ${next.name}` : '';
-  $('again').textContent = input === 'hand' ? 'Pinch to go again' : 'Go again';
-  $('over').hidden = false;
 }
 
-function newRun() {
+function newRun(daily = null) {
   $('over').hidden = true;
   bestBefore = saved.best;
+  held = null;
+  enter(daily ? ROOMS[0] : room(saved.room));
   scene.sweep();
   scene.setNumber(0);
-  game.newRun();
+  game.newRun(daily);
 }
 
 // A point on the camera frame or window, as fractions, to a place in the room.
@@ -225,7 +297,7 @@ function pickUp(p, t) {
   // Grabbing the next sheet is all it takes to play again.
   if (game.over) {
     if (t < readyAt) return;
-    newRun();
+    newRun(game.daily && throwsFor(today()));
   }
   held = { history: [] };
   carry(p, t);
@@ -276,7 +348,8 @@ function prompt(t) {
   if (input === 'hand' && !grip.hand) return 'Hold one hand up where the camera can see it';
   if (held) return input === 'hand' ? 'Now flick your hand up and open your fingers' : 'Now flick up and let go';
   if (input === 'hand' && grip.hand.fist) return 'Use your thumb and finger, like picking up a pin';
-  const how = input === 'hand' ? 'Pinch your thumb and finger to pick up the paper' : 'Press and hold, flick the mouse up, then let go';
+  const how = input === 'hand' ? 'Pinch your thumb and finger to pick up the paper' : 'Press and hold, flick up, then let go';
+  if (game.daily) return `Throw ${game.marks.length + 1} of ${THROWS}. ${how}`;
   if (!game.warmup) return how;
   const n = game.warmup.length;
   return n ? `Warm-up ${n + 1} of ${WARMUP_THROWS}: same again, just as naturally` : `Warm-up 1 of ${WARMUP_THROWS}: ${how.toLowerCase()}`;
@@ -310,10 +383,11 @@ function render(t) {
   $('message').hidden = !text;
   if ($('message').textContent !== text) $('message').textContent = text;
   $('best').textContent = game.best;
-  if ($('sheets').dataset.left !== String(game.sheets)) {
-    $('sheets').dataset.left = game.sheets;
+  const all = game.daily ? THROWS : SHEETS;
+  if ($('sheets').dataset.left !== `${game.sheets} of ${all}`) {
+    $('sheets').dataset.left = `${game.sheets} of ${all}`;
     $('sheets').setAttribute('aria-label', game.sheets);
-    $('sheets').replaceChildren(...Array.from({ length: SHEETS }, (_, i) => {
+    $('sheets').replaceChildren(...Array.from({ length: all }, (_, i) => {
       const el = document.createElement('i');
       if (i >= game.sheets) el.className = 'used';
       return el;
@@ -340,7 +414,7 @@ async function start(kind) {
     sounds ??= new Sounds();
     sounds.resume();
     if (kind === 'hand') await runCamera(video, { onStatus: status, onHands });
-    game = new Game({ best: saved.best, emit: onGame, typical: COMFORT[kind], found: [...saved.found] });
+    game = new Game({ best: saved.best, emit: onGame, typical: COMFORT[kind], found: [...saved.found], room: room(saved.room) });
     Object.assign(game, { power: saved.power, paper: paper(saved.paper) });
     input = kind;
     $('intro').hidden = true;
@@ -374,10 +448,26 @@ function openPanel(id) {
   });
   if (id) held = null;
   drawShelf();
+  drawGames();
 }
 for (const [i, b] of openers.entries()) b.onclick = () => openPanel(panels[i].hidden ? panels[i].id : null);
 addEventListener('keydown', (e) => e.key === 'Escape' && openPanel(null));
-$('again').onclick = () => newRun();
+$('again').onclick = () => newRun(game.daily && throwsFor(today()));
+$('leave').onclick = () => newRun();
+$('daily').onclick = () => {
+  openPanel(null);
+  $('meter').hidden = true;
+  newRun(throwsFor(today()));
+};
+$('copy').onclick = async () => {
+  const { day, score, marks } = saved.daily;
+  try {
+    await navigator.clipboard.writeText(resultText(day, score, marks, 'https://lsuryatej.github.io/air-strings/toss.html'));
+    $('copy').textContent = 'Copied. Paste it to a friend';
+  } catch {
+    $('copy').textContent = 'The browser did not allow copying';
+  }
+};
 usePaper(saved.paper);
 useWall(saved.wall);
 $('training').hidden = !['localhost', '127.0.0.1'].includes(location.hostname); // it needs serve.py

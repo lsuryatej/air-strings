@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PAPERS, owned } from '../src/papers.js';
 import { WALLS } from '../src/walls.js';
-import { Game, TARGETS, flick } from '../src/toss-game.js';
+import { Game, flick } from '../src/toss-game.js';
+import { ROOMS } from '../src/rooms.js';
+import { THROWS, resultText, throwsFor } from '../src/daily.js';
 
 const HAND = { x: 0, y: 1.1 };
 function play(vy, { vx = 0, wind = 0, z = 3.2, x = 0, baskets = 0 } = {}) {
@@ -86,11 +88,11 @@ test('warm-up learns strength, so gentle and strong throwers play alike', () => 
 });
 
 // Throws with a power and aim, in a room with nothing found unless said.
-function toss(power, aim, { found = [], paper = {}, vacuum = -5, warm = false, setup = () => {} } = {}) {
+function toss(power, aim, { found = [], paper = {}, roamer = -5, room = ROOMS[0], warm = false, setup = () => {} } = {}) {
   const events = [];
-  const g = new Game({ random: () => 0.5, found, emit: (e) => events.push(e) });
+  const g = new Game({ random: () => 0.5, found, room, emit: (e) => events.push(e) });
   if (warm) g.startWarmup();
-  g.targets.find((t) => t.drift).x = vacuum;
+  g.targets.find((t) => t.drift).x = roamer;
   g.paper = paper;
   setup(g);
   assert.ok(g.throw(HAND, { vx: aim * power * g.comfort, vy: power * g.comfort }));
@@ -101,23 +103,28 @@ function toss(power, aim, { found = [], paper = {}, vacuum = -5, warm = false, s
 const everyThrow = function* () {
   for (let p = 0.6; p < 3.2; p += 0.1) for (let a = -1; a <= 1; a += 0.05) yield [p, a];
 };
-test('every hidden target can be found, and only the first hit is a find', () => {
-  const left = new Map(TARGETS.map((t) => [t.id, null]));
-  for (const [p, a] of everyThrow()) {
-    const { end } = toss(p, a, { vacuum: -1 });
-    if (end.id && !end.trick && !left.get(end.id)) left.set(end.id, [p, a, end]);
+test('every hidden target in every room can be found, and only the first hit is a find', () => {
+  for (const room of ROOMS) {
+    const left = new Map(room.targets.map((t) => [t.id, null]));
+    for (const [p, a] of everyThrow()) {
+      const { end } = toss(p, a, { room, roamer: -1 });
+      if (end.id && !end.trick && !left.get(end.id)) left.set(end.id, [p, a, end]);
+    }
+    for (const [id, hit] of left) {
+      assert.ok(hit, `${id} can be hit`);
+      assert.ok(hit[2].isNew && hit[2].points === room.targets.find((t) => t.id === id).points);
+    }
+    const first = room.targets[0].id;
+    const { g, end } = toss(...left.get(first).slice(0, 2), { room, found: [first] });
+    assert.ok(!end.isNew);
+    assert.deepEqual(g.found, [first]);
   }
-  for (const [id, hit] of left) {
-    assert.ok(hit, `${id} can be hit`);
-    assert.ok(hit[2].isNew && hit[2].points === TARGETS.find((t) => t.id === id).points);
-  }
-  const { g, end } = toss(...left.get('boot').slice(0, 2), { found: ['boot'] });
-  assert.ok(!end.isNew);
-  assert.deepEqual(g.found, ['boot']);
 });
 test('throws near the bin, and warm-up throws, are never pulled to a hidden target', () => {
-  for (const [p, a] of everyThrow()) {
-    if (Math.abs(a) <= 0.3 && p < 1.5) assert.equal(toss(p, a).end.id, undefined, `${p} ${a}`);
+  for (const room of ROOMS) {
+    for (const [p, a] of everyThrow()) {
+      if (Math.abs(a) <= 0.3 && p < 1.5) assert.equal(toss(p, a, { room }).end.id, undefined, `${room.id} ${p} ${a}`);
+    }
   }
   for (const a of [-0.9, 0.9]) assert.equal(toss(1.2, a, { warm: true }).end.id, undefined);
 });
@@ -146,10 +153,35 @@ test('balls play differently: wind, extra points and a bounce off the floor', ()
   assert.ok(bounced > 0);
 });
 test('each hidden target unlocks one ball, and finding all unlocks the last', () => {
-  const has = (progress) => PAPERS.filter((p) => owned(p, progress, TARGETS)).map((p) => p.id);
+  const has = (progress) => PAPERS.filter((p) => owned(p, progress)).map((p) => p.id);
   assert.deepEqual(has({ total: 0, found: [] }), ['notepad']);
   assert.equal(new Set(PAPERS.map((p) => p.id)).size, PAPERS.length);
-  for (const t of TARGETS) assert.equal(has({ total: 0, found: [t.id] }).length, 2, t.id);
-  assert.equal(has({ total: 90, found: TARGETS.map((t) => t.id) }).length, PAPERS.length);
-  assert.deepEqual(WALLS.filter((w) => owned(w, { total: 30, found: [] }, TARGETS)).map((w) => w.id), ['sage', 'stripes', 'squares']);
+  const all = ROOMS.flatMap((r) => r.targets.map((t) => t.id));
+  assert.equal(new Set(all).size, all.length);
+  for (const id of all) assert.equal(has({ total: 0, found: [id] }).length, 2, id);
+  for (const r of ROOMS) assert.equal(has({ total: 0, found: r.targets.map((t) => t.id) }).length, r.targets.length + 2);
+  assert.equal(has({ total: 90, found: all }).length, PAPERS.length);
+  assert.deepEqual(WALLS.filter((w) => owned(w, { total: 30, found: [] })).map((w) => w.id), ['sage', 'stripes', 'squares']);
+});
+test('daily throws are the same for everyone, fair, and end after five', () => {
+  assert.deepEqual(throwsFor('2026-12-30'), throwsFor('2026-12-30'));
+  assert.notDeepEqual(throwsFor('2026-12-30'), throwsFor('2026-12-31'));
+  for (let d = 1; d < 29; d++) {
+    for (const t of throwsFor(`2027-02-${d}`)) {
+      assert.ok(t.z >= 2.1 && t.z <= 4.9 && Math.abs(t.x) <= 0.8 && Math.abs(t.wind) <= 5);
+    }
+  }
+  const g = new Game({ best: 3 });
+  g.paper = { extra: 1 };
+  g.newRun(throwsFor('2026-12-30'));
+  for (let i = 0; i < THROWS; i++) {
+    assert.ok(!g.over && g.bin.z === g.daily[i].z && g.wind === g.daily[i].wind);
+    g.throw(HAND, { vx: 0, vy: i ? 9 : g.comfort });
+    while (g.ball) g.update(1 / 60);
+  }
+  assert.ok(g.over && g.marks.length === THROWS && g.best === 3);
+  assert.equal(g.marks[0] === 'in' ? g.score : 1, 1, 'special balls score nothing extra');
+  assert.equal(resultText('2026-12-30', 1, ['in', 'miss', 'centre', 'find', 'miss'], 'x'), 'Paper Toss, 30 December: 1 point\n● ○ ◎ ◆ ○\nx');
+  g.newRun();
+  assert.equal(g.daily, null);
 });
