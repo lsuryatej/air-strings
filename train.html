@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper Toss training room</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..700&display=swap">
+  <link rel="stylesheet" href="toss.css">
+</head>
+<body class="train">
+  <canvas id="view" aria-label="Your camera, with the hand being tracked"></canvas>
+  <section id="card">
+    <p id="step">About 2 minutes</p>
+    <h1 id="title">Training room</h1>
+    <p id="text">Pinch your thumb and finger, flick up and let go, along with the prompts. Always pinch, never a fist. Sit where you would play, with your hand in view. It runs by itself once you start.</p>
+    <p id="cue" aria-live="assertive" hidden></p>
+    <progress id="bar" value="0" aria-label="Session progress" hidden></progress>
+    <div class="actions">
+      <button id="start" class="primary">Start</button>
+      <button id="pause" hidden>Pause</button>
+      <a href="toss.html">Back to Paper Toss</a>
+    </div>
+    <p id="status" role="status">Only hand positions are saved, in a file on this computer. Never video.</p>
+  </section>
+  <script>
+    addEventListener('error', (e) => {
+      if (e.target.tagName !== 'SCRIPT') return;
+      const status = document.getElementById('status');
+      status.textContent = 'Part of this page could not load. Check your connection, pause any ad blocker for this site, then reload.';
+      status.classList.add('error');
+    }, true);
+  </script>
+  <script type="module" src="src/train.js"></script>
+</body>
+</html>

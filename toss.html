@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper Toss</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23c9cfc4'/><path d='M9 14h14l-2.5 13h-9z' fill='%232f3431'/><path d='M8 14h16' stroke='%23e4572e' stroke-width='2.5' stroke-linecap='round'/><circle cx='17' cy='7' r='3.5' fill='%23fff'/></svg>">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..700&display=swap">
+  <link rel="stylesheet" href="toss.css">
+</head>
+<body>
+  <canvas id="scene" aria-label="A room with a waste basket to throw paper into"></canvas>
+
+  <section id="intro">
+    <h1>Paper<br>Toss</h1>
+    <p>Pinch the paper between thumb and finger. Flick your hand up and let go to throw.</p>
+    <div class="actions">
+      <button id="start" class="primary">Play with your hand</button>
+      <button id="mouse">Use the mouse</button>
+    </div>
+    <p id="status" role="status">Your camera picture stays on this computer.</p>
+  </section>
+
+  <div id="hud" hidden>
+    <dl id="facts">
+      <div><dt>Best run</dt><dd id="best">0</dd></div>
+      <div><dt>Sheets left</dt><dd id="sheets"></dd></div>
+      <div><dt>Wind</dt><dd id="wind">Still</dd></div>
+    </dl>
+    <div id="menu">
+      <a href="train.html" id="training" hidden>Training room</a>
+      <a href="./">Air Strings</a>
+      <button id="open-settings" aria-expanded="false" aria-controls="settings">Throw settings</button>
+    </div>
+    <section id="settings" hidden>
+      <label for="power">Throw power</label>
+      <input id="power" type="range" min="0.6" max="1.5" step="0.05" value="1">
+      <p class="ends"><span>Flick harder</span><span>Flick lighter</span></p>
+      <p>Slide right if your throws keep falling short.</p>
+      <button id="recalibrate">Learn my throw again</button>
+      <label for="papers">Paper</label>
+      <select id="papers"></select>
+    </section>
+    <section id="over" hidden>
+      <h2 id="over-title"></h2>
+      <p id="over-text"></p>
+      <progress id="unlock" value="0" aria-labelledby="unlock-text"></progress>
+      <p id="unlock-text"></p>
+      <button id="again" class="primary"></button>
+    </section>
+    <div id="foot">
+      <div id="meter" hidden>
+        <div id="track"><i></i><span id="mark"></span></div>
+        <p><span>Soft</span><span>Your last throw</span><span>Hard</span></p>
+      </div>
+      <p id="message" role="status"></p>
+    </div>
+    <canvas id="lens" aria-label="Your camera, with the hand being tracked" hidden></canvas>
+  </div>
+  <script>
+    addEventListener('error', (e) => {
+      if (e.target.tagName !== 'SCRIPT') return;
+      const status = document.getElementById('status');
+      status.textContent = 'Part of this page could not load. Check your connection, pause any ad blocker for this site, then reload.';
+      status.classList.add('error');
+    }, true);
+  </script>
+  <script type="module" src="src/toss.js"></script>
+</body>
+</html>
