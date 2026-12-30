@@ -164,7 +164,6 @@ export const PAPERS = [
     id: 'map',
     name: 'Treasure map',
     find: 'all',
-    note: 'For finding every hidden target.',
     paint(g) {
       fill(g, '#dcbc83');
       g.strokeStyle = '#7a4a22';

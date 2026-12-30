@@ -5,6 +5,7 @@ import { PAPERS, owned, paper } from './papers.js';
 import { COMFORT, Game, SHEETS, TARGETS, WARMUP_THROWS, flick } from './toss-game.js';
 import { Scene, portraits } from './toss-scene.js';
 import { Sounds } from './toss-sound.js';
+import { WALLS, tile, wall } from './walls.js';
 import { cameraProblem, runCamera } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +30,8 @@ if (typeof saved.paper === 'number') saved.paper = ['notepad', 'newspaper', 'blu
 delete saved.comfort; // measured in older ways
 delete saved.fit;
 const unlocked = (p) => owned(p, saved, TARGETS);
+const PRIZES = [...PAPERS.map((ball) => ({ ball })), ...WALLS.map((w) => ({ wall: w }))];
+const isOpen = (p) => unlocked(p.ball ?? p.wall);
 const save = () => localStorage.setItem('paper-toss-2', JSON.stringify(saved));
 
 const scene = new Scene($('scene'));
@@ -65,14 +68,17 @@ function onGame(e) {
     scene.hit(e.id, 1.6);
     if (game.warmup && !e.isNew) return say(game.warmup.length < WARMUP_THROWS ? 'In! Nice throw' : 'In! Now I know your throw', 1200);
     scene.setNumber(game.score);
-    if (e.id) say(`${e.name[0].toUpperCase()}${e.name.slice(1)}, +${e.points}`);
+    const trick = { furniture: 'Off the furniture', floor: 'Off the floor', rim: 'Off the rim' }[e.trick];
+    if (trick) say(`${trick}${e.id ? ` into the ${e.name}` : ' and in'}! +${e.points}`, 2400);
+    else if (e.id) say(`${e.name[0].toUpperCase()}${e.name.slice(1)}, +${e.points}`);
     else say(e.centre ? `Dead centre, +${e.points}` : e.streak > 1 ? `${e.streak} in a row` : 'In!');
-    const had = PAPERS.filter(unlocked);
+    const had = PRIZES.filter(isOpen);
     if (!game.warmup) saved.total++;
     saved.best = game.best;
     saved.found = game.found;
     save();
-    prizes.push(...PAPERS.filter((p) => unlocked(p) && !had.includes(p)).map((ball) => ({ ball, from: ball.find === e.id ? e : null })));
+    const won = PRIZES.filter((p) => isOpen(p) && !had.includes(p));
+    prizes.push(...won.map((p) => ({ ...p, from: p.ball?.find && p.ball.find === e.id ? e : null })));
     if (!showing) nextPrize();
   } else if (e.type === 'miss') {
     if (game.warmup) say(`${e.why}, but that still helps`, 1200);
@@ -97,27 +103,37 @@ function usePaper(id) {
   drawShelf();
 }
 
-// The balls you can choose from. Hidden targets stay a secret until one is hit.
+function useWall(id) {
+  saved.wall = wall(id).id;
+  save();
+  scene.setWall(saved.wall);
+  drawShelf();
+}
+
+// The balls and wallpapers you can choose from. Hidden targets stay a secret until one is hit.
 let pictures = null;
+let tiles = null;
+function choice(p, src, chosen, use) {
+  const el = document.createElement('button');
+  const label = document.createElement('span');
+  const left = p.at - saved.total;
+  el.disabled = !unlocked(p);
+  label.textContent = !el.disabled ? p.name : p.at ? `${left} more ${left === 1 ? 'basket' : 'baskets'}` : 'Still hidden';
+  el.append(Object.assign(new Image(), { src, alt: '' }), label);
+  el.setAttribute('aria-pressed', String(p.id === chosen));
+  el.onclick = () => {
+    use();
+    sounds.crumple();
+  };
+  return el;
+}
 function drawShelf() {
   if ($('balls').hidden) return;
   pictures ??= portraits(PAPERS);
   const shown = PAPERS.filter((p) => !p.find || saved.found.length);
-  $('shelf').replaceChildren(...shown.map((p) => {
-    const open = unlocked(p);
-    const el = document.createElement('button');
-    const img = Object.assign(new Image(), { src: pictures[PAPERS.indexOf(p)], alt: '' });
-    const label = document.createElement('span');
-    label.textContent = open ? p.name : p.at ? `${p.at - saved.total} more ${p.at - saved.total === 1 ? 'basket' : 'baskets'}` : 'Still hidden';
-    el.append(img, label);
-    el.disabled = !open;
-    el.setAttribute('aria-pressed', String(p.id === saved.paper));
-    el.onclick = () => {
-      usePaper(p.id);
-      sounds.crumple();
-    };
-    return el;
-  }));
+  tiles ??= WALLS.map((w) => tile(w, document.createElement('canvas')).toDataURL());
+  $('rolls').replaceChildren(...WALLS.map((w) => choice(w, tiles[WALLS.indexOf(w)], saved.wall, () => useWall(w.id))));
+  $('shelf').replaceChildren(...shown.map((p) => choice(p, pictures[PAPERS.indexOf(p)], saved.paper, () => usePaper(p.id))));
   const { name, note } = paper(saved.paper);
   const left = TARGETS.length - saved.found.length;
   const hidden = !saved.found.length ? '' : left ? ` Hidden targets found: ${saved.found.length} of ${TARGETS.length}.` : ' You found every hidden target.';
@@ -130,15 +146,17 @@ let showing = null;
 function nextPrize() {
   showing = prizes.shift();
   if (!showing) return;
-  const { ball, from } = showing;
+  const { ball, wall: paperRoll, from } = showing;
+  const item = ball ?? paperRoll;
   message.until = 0;
   sounds.unlock();
-  usePaper(ball.id);
-  scene.celebrate(ball.id, from?.id);
-  $('win-line').textContent = from ? `You hit the ${from.name}. New ball unlocked!` : ball.find ? 'You found every hidden target!' : `${ball.at} baskets thrown. New ball unlocked!`;
-  $('win-name').setAttribute('aria-label', ball.name);
+  if (ball) usePaper(ball.id);
+  else useWall(paperRoll.id);
+  scene.celebrate(showing, from?.id);
+  $('win-line').textContent = from ? `You hit the ${from.name}. New ball unlocked!` : ball?.find ? 'You found every hidden target!' : `${item.at} baskets thrown. New ${ball ? 'ball' : 'wallpaper'} unlocked!`;
+  $('win-name').setAttribute('aria-label', item.name);
   let i = 0;
-  $('win-name').replaceChildren(...ball.name.split(' ').map((word) => {
+  $('win-name').replaceChildren(...item.name.split(' ').map((word) => {
     const w = document.createElement('span');
     for (const letter of word) {
       const el = document.createElement('i');
@@ -149,7 +167,7 @@ function nextPrize() {
     }
     return w;
   }));
-  $('win-note').textContent = `${ball.note ? `${ball.note} ` : ''}It's in your hand now. Swap it any time under Balls.`;
+  $('win-note').textContent = `${item.note ? `${item.note} ` : ''}${ball ? "It's in your hand now." : "It's on your wall now."} Swap it any time under Balls and walls.`;
   $('win').className = '';
   $('win').hidden = false;
   showing.since = performance.now();
@@ -178,11 +196,11 @@ function finish() {
   $('over-text').textContent = record
     ? bestBefore ? `You beat your old best of ${bestBefore}.` : 'Your first score to beat.'
     : short ? `${short} short of your best.` : 'Level with your best.';
-  const next = PAPERS.find((p) => p.at && !unlocked(p));
+  const next = [...PAPERS, ...WALLS].filter((p) => p.at && !unlocked(p)).sort((a, b) => a.at - b.at)[0];
   $('unlock').hidden = !next;
   if (next) $('unlock').value = saved.total / next.at;
   const left = next && next.at - saved.total;
-  $('unlock-text').textContent = next ? `${left} more ${left === 1 ? 'basket unlocks' : 'baskets unlock'} a new ball: ${next.name}` : '';
+  $('unlock-text').textContent = next ? `${left} more ${left === 1 ? 'basket unlocks' : 'baskets unlock'} a new ${PAPERS.includes(next) ? 'ball' : 'wallpaper'}: ${next.name}` : '';
   $('again').textContent = input === 'hand' ? 'Pinch to go again' : 'Go again';
   $('over').hidden = false;
 }
@@ -361,6 +379,7 @@ for (const [i, b] of openers.entries()) b.onclick = () => openPanel(panels[i].hi
 addEventListener('keydown', (e) => e.key === 'Escape' && openPanel(null));
 $('again').onclick = () => newRun();
 usePaper(saved.paper);
+useWall(saved.wall);
 $('training').hidden = !['localhost', '127.0.0.1'].includes(location.hostname); // it needs serve.py
 $('recalibrate').onclick = () => {
   openPanel(null);

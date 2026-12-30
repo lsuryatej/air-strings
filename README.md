@@ -19,7 +19,7 @@ To add a song, add a line to `src/songs.js`. Each step is `syllable note beats`.
 
 Pinch the paper between thumb and finger, flick up and let go to throw. Three warm-up throws teach the game your strength and your straight-ahead. **Throw settings** adjusts it or repeats the warm-up.
 
-A run lasts until you miss three times. Baskets score 1, or 2 for dead centre. Each basket makes the next throw a little harder, and two misses in a row bring an easy one. New balls come from total baskets and from a few surprises in the room. Pick one under **Balls**.
+A run lasts until you miss three times. Baskets score 1, or 2 for dead centre. Each basket makes the next throw a little harder, and two misses in a row bring an easy one. New balls come from total baskets and from a few surprises in the room. Total baskets also unlock wallpapers. Pick both under **Balls and walls**.
 
 ### Tuning
 
@@ -31,7 +31,7 @@ A run lasts until you miss three times. Baskets score 1, or 2 for dead centre. E
 
 - `hands.js`: follows hands and detects pinches, used by Air Strings. `grip.js`: pinch, throw strength and aim for Paper Toss. `tracker.js`: camera and hand model.
 - `engine.js`, `music.js`, `synth.js`, `draw.js`: strings, notes, sound, visuals. `songs.js`, `learn.js`: song lessons.
-- `toss-game.js`: rules, physics and hidden targets (spoilers). `papers.js`: the balls. `toss-scene.js`: 3D room. `toss-sound.js`: effects. `coach.js`: the hand that shows how to throw.
+- `toss-game.js`: rules, physics and hidden targets (spoilers). `papers.js`, `walls.js`: balls and wallpapers. `toss-scene.js`: 3D room. `toss-sound.js`: effects. `coach.js`: the hand that shows how to throw.
 - `drills.js`, `train.js`, `flick-report.js`: training room and its analysis.
 
 `npm test` checks tuning, gestures, songs and throws.

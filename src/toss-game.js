@@ -36,6 +36,7 @@ const NEAREST = 2.1; // any closer needs a flick too gentle to tell from opening
 const WEAK = 0.35; // share of a natural flick that is not a throw at all
 const NATURAL = 3.2; // metres a natural flick should carry
 const SIDEWAYS = 0.34; // aiming this far off the bin means aiming at something else
+const TRICKS = { furniture: 2, floor: 2, rim: 1 }; // bonus for going in off something
 const PULL = 0.9; // help towards a hidden target the first time, when it is a lucky find
 export const COMFORT = { hand: 0.4, mouse: 1.75 }; // a typical flick, until the player has warmed up
 
@@ -234,6 +235,7 @@ export class Game {
       b.vx *= b.vy ? (lively ? 0.8 : 0.6) : 0.98;
       b.vz *= b.vy ? (lively ? 0.8 : 0.6) : 0.98;
       b.bounced = true;
+      if (lively) b.off = 'floor';
       if (!b.inside && !lively) this.#end('miss');
     }
     // Paper can also come to rest on the furniture.
@@ -270,6 +272,7 @@ export class Game {
         return;
       }
       // Clips the rim: kicks away from the centre line of the rim it hit.
+      b.off ??= 'rim';
       const out = r > c.radius && !this.paper.soft ? 1 : -1;
       b.y = c.y;
       b.vy = Math.abs(b.vy) * 0.4;
@@ -306,6 +309,7 @@ export class Game {
       b.vz *= 0.985;
     }
     if (into < -0.6) this.emit({ type: 'bounce' });
+    b.off = 'furniture';
   }
 
   #end(result) {
@@ -315,7 +319,8 @@ export class Game {
     b.endAt = b.age + (result === 'in' ? 1 : 0.7);
     if (result === 'in') {
       const { id, name } = b.inside;
-      const points = (id ? b.inside.points : b.centre ? 2 : 1) + (this.paper.extra ?? 0);
+      const trick = b.off;
+      const points = (id ? b.inside.points : b.centre ? 2 : 1) + (TRICKS[trick] ?? 0) + (this.paper.extra ?? 0);
       const isNew = Boolean(id) && !this.found.includes(id);
       if (isNew) this.found.push(id);
       if (!this.warmup) {
@@ -325,7 +330,7 @@ export class Game {
       this.streak++;
       this.slump = 0;
       this.best = Math.max(this.best, this.score);
-      this.emit({ type: 'in', points, centre: b.centre, streak: this.streak, id, name, isNew });
+      this.emit({ type: 'in', points, centre: b.centre, streak: this.streak, id, name, isNew, trick });
       return;
     }
     const long = b.z - this.bin.z;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PAPERS, owned } from '../src/papers.js';
+import { WALLS } from '../src/walls.js';
 import { Game, TARGETS, flick } from '../src/toss-game.js';
 
 const HAND = { x: 0, y: 1.1 };
@@ -104,7 +105,7 @@ test('every hidden target can be found, and only the first hit is a find', () =>
   const left = new Map(TARGETS.map((t) => [t.id, null]));
   for (const [p, a] of everyThrow()) {
     const { end } = toss(p, a, { vacuum: -1 });
-    if (end.id && !left.get(end.id)) left.set(end.id, [p, a, end]);
+    if (end.id && !end.trick && !left.get(end.id)) left.set(end.id, [p, a, end]);
   }
   for (const [id, hit] of left) {
     assert.ok(hit, `${id} can be hit`);
@@ -136,6 +137,8 @@ test('balls play differently: wind, extra points and a bounce off the floor', ()
     return g.ball.x;
   };
   assert.ok(drift({ wind: 0.5 }) < drift({}) && drift({}) < drift({ wind: 1.6 }));
+  const rattled = [...everyThrow()].map(([p, a]) => toss(p, a).end).find((e) => e.trick === 'rim' && !e.id && !e.centre);
+  assert.equal(rattled.points, 2);
   assert.equal(toss(1, 0, { paper: { extra: 1 } }).g.score, toss(1, 0).g.score + 1);
   const hard = (g) => (g.baskets = 30);
   let bounced = 0;
@@ -148,4 +151,5 @@ test('each hidden target unlocks one ball, and finding all unlocks the last', ()
   assert.equal(new Set(PAPERS.map((p) => p.id)).size, PAPERS.length);
   for (const t of TARGETS) assert.equal(has({ total: 0, found: [t.id] }).length, 2, t.id);
   assert.equal(has({ total: 90, found: TARGETS.map((t) => t.id) }).length, PAPERS.length);
+  assert.deepEqual(WALLS.filter((w) => owned(w, { total: 30, found: [] }, TARGETS)).map((w) => w.id), ['sage', 'stripes', 'squares']);
 });

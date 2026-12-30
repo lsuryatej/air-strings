@@ -1,10 +1,11 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { paper } from './papers.js';
+import { tile, wall } from './walls.js';
 import { BALL, BIN, SOLIDS, TARGETS, WALL } from './toss-game.js';
 
 // Everything you see in Paper Toss. All shapes and textures are made in code.
 // The game's z points away from the player; three.js looks down negative z.
-const COLORS = { wall: '#c9cfc4', mural: '#b2baac', floor: '#b98f63', bin: '#2f3431', accent: '#e4572e', paper: '#fbf8f0', white: '#f1efe8' };
+const COLORS = { floor: '#b98f63', bin: '#2f3431', accent: '#e4572e', paper: '#fbf8f0', white: '#f1efe8' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Small seeded generator, so the room looks the same on every visit.
@@ -66,11 +67,11 @@ let crumpled = null;
 function paperGeometry() {
   if (crumpled) return crumpled;
   const geo = new THREE.IcosahedronGeometry(BALL, 4);
-  const folds = Array.from({ length: 16 }, () => ({
-    n: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(),
-    d: 0.2 + rand() * 0.6,
-    k: 0.25 + rand() * 0.3,
-  }));
+  // Folds spread evenly around the ball, so it stays roughly round.
+  const folds = Array.from({ length: 26 }, (_, i) => {
+    const y = 1 - (2 * i) / 25, a = i * 2.4 + rand() * 0.5;
+    return { n: new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)), d: 0.62 + rand() * 0.28, k: 0.5 + rand() * 0.6 };
+  });
   const p = geo.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -323,6 +324,30 @@ const THINGS = {
   },
 };
 
+function wallTexture(w, width, height) {
+  const t = new THREE.CanvasTexture(tile(w, document.createElement('canvas')));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(width / (w.size ?? 2), height / (w.size ?? 2));
+  return t;
+}
+
+// A roll of wallpaper with the loose end hanging down.
+function rollGeometry() {
+  const geo = new THREE.PlaneGeometry(0.17, 1, 1, 80);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = 0.5 - p.getY(i); // 0 inside the roll, 1 at the loose end
+    const a = Math.min(u / 0.72, 1) * Math.PI * 7;
+    const r = 0.012 + 0.0016 * a;
+    const hang = Math.max(0, u - 0.72);
+    p.setXYZ(i, p.getX(i), Math.sin(a) * r - hang * 0.42 + 0.02, Math.cos(a) * r - Math.sin(hang * 9) * 0.006);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function ballMaterial({ color = '#ffffff', paint, roughness = 0.95, metalness = 0, glow }) {
   const m = mat({ color, roughness, metalness, flatShading: true, map: paint ? texture(256, 256, paint) : null });
   if (glow) Object.assign(m, { emissive: new THREE.Color(glow), emissiveIntensity: 0.55 });
@@ -337,7 +362,7 @@ export function portraits(balls, size = 176) {
   const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
   sun.position.set(-2, 3, 3);
   scene.add(sun, new THREE.HemisphereLight('#f4f7ff', '#b3a48c', 1.9));
-  const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 4);
+  const camera = new THREE.PerspectiveCamera(19, 1, 0.1, 4);
   camera.position.z = 0.5;
   const ball = new THREE.Mesh(paperGeometry());
   ball.rotation.set(0.3, 0.5, 0.2);
@@ -370,7 +395,6 @@ export class Scene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(COLORS.wall);
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
     this.push = 0;
     this.wobbles = new Map(); // by target; the bin has no id
@@ -396,21 +420,22 @@ export class Scene {
     this.scene.add(this.paper);
     this.#dust();
     this.#prize();
+    this.setWall();
     this.setNumber(0);
   }
 
   #room() {
     const floor = mesh(new THREE.PlaneGeometry(30, 18), mat({ map: floorTexture(), roughness: 0.62 }), { cast: false, at: [0, 0, -2] });
     floor.rotation.x = -Math.PI / 2;
-    const wall = mesh(new THREE.PlaneGeometry(30, 9), mat({ color: COLORS.wall, roughness: 0.96 }), { cast: false, at: [0, 4.5, -WALL] });
+    this.wall = mesh(new THREE.PlaneGeometry(30, 9), mat({ roughness: 0.96 }), { cast: false, at: [0, 4.5, -WALL] });
     const skirting = mesh(new THREE.BoxGeometry(30, 0.14, 0.035), mat({ color: COLORS.white }), { at: [0, 0.07, -WALL + 0.02] });
-    this.scene.add(floor, wall, skirting);
+    this.scene.add(floor, this.wall, skirting);
 
     // The run of baskets is painted on the wall, large enough to read mid-throw.
     this.numberCanvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 640 });
     this.numberMap = new THREE.CanvasTexture(this.numberCanvas);
     this.numberMap.anisotropy = 8;
-    this.number = mesh(new THREE.PlaneGeometry(4.4, 2.75), mat({ color: COLORS.mural, alphaMap: this.numberMap, transparent: true, roughness: 0.96 }), {
+    this.number = mesh(new THREE.PlaneGeometry(4.4, 2.75), mat({ alphaMap: this.numberMap, transparent: true, roughness: 0.96 }), {
       cast: false,
       at: [0, 2.05, -WALL + 0.01],
     });
@@ -477,6 +502,15 @@ export class Scene {
     this.paper.material = this.paperMat;
   }
 
+  setWall(id) {
+    const w = wall(id);
+    this.mural = w.mural;
+    this.scene.background = new THREE.Color(w.color);
+    this.wall.material.map?.dispose();
+    this.wall.material.map = wallTexture(w, 30, 9);
+    this.wall.material.needsUpdate = true;
+  }
+
   // id: the target that was hit, or nothing for the bin.
   hit(id, strength) {
     this.wobbles.set(id, { angle: 0, speed: strength, axis: Math.random() * Math.PI });
@@ -517,9 +551,10 @@ export class Scene {
     this.scene.add(this.scraps);
   }
 
-  // from: the target that was hit, if any.
-  celebrate(id, from) {
-    this.prize.material = ballMaterial(paper(id));
+  // ball or wall: what was unlocked. from: the target that was hit, if any.
+  celebrate({ ball, wall: w }, from) {
+    this.prize.geometry = ball ? this.paperGeo : (this.rollGeo ??= rollGeometry());
+    this.prize.material = ball ? ballMaterial(ball) : mat({ map: wallTexture(w, 1.6, 1.6), roughness: 0.9, side: THREE.DoubleSide });
     this.show = { t: 0, leaving: 0 };
     this.prize.visible = true;
     if (calm.matches) return;
@@ -551,7 +586,9 @@ export class Scene {
       const wide = Math.min(1, this.camera.aspect * 0.9);
       this.prize.scale.setScalar(2.1 * size * wide + 0.001);
       this.prize.position.set(0, 0.17 * (this.camera.fov / 42) + (calm.matches ? 0 : 0.008 * Math.sin(s.t * 2.4)), -1.35);
-      this.prize.rotation.set(0.35, calm.matches ? 0.5 : s.t * 1.1 + 5 * Math.exp(-2.5 * s.t), 0.2);
+      const turn = calm.matches ? 0.5 : 5 * Math.exp(-2.5 * s.t);
+      if (this.prize.geometry === this.rollGeo) this.prize.rotation.set(0.15, 0.4 + turn + (calm.matches ? 0 : 0.3 * Math.sin(s.t * 1.5)), 0.08);
+      else this.prize.rotation.set(0.35, turn + (calm.matches ? 0 : s.t * 1.1), 0.2);
       if (s.leaving >= 1) {
         this.prize.visible = false;
         this.prize.material.map?.dispose();
@@ -657,7 +694,7 @@ export class Scene {
 
     this.pop = Math.max(0, (this.pop ?? 0) - dt * 1.6);
     this.number.scale.setScalar(1 + 0.09 * Math.sin(this.pop * Math.PI));
-    this.number.material.color.set(COLORS.mural).lerp(new THREE.Color(COLORS.accent), Math.min(1, this.pop * 1.3));
+    this.number.material.color.set(this.mural).lerp(new THREE.Color(COLORS.accent), Math.min(1, this.pop * 1.3));
 
     // The camera leans in a little to follow the throw.
     const follow = game.ball && !calm.matches ? Math.min(1, game.ball.z / game.bin.z) : 0;

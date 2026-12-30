@@ -72,13 +72,15 @@ h3 { font-size: 20px; line-height: 1.2; }
 #help dt { font-weight: 600; }
 #help dd { margin: 0 0 10px; color: var(--soft); }
 
-#shelf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-#shelf button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 4px 10px; font-size: 14px; line-height: 1.2; background: none; }
-#shelf button:not(:disabled):hover { background: #efebdf; }
-#shelf button[aria-pressed='true'] { background: #e9e5d8; box-shadow: inset 0 0 0 2px var(--accent); }
-#shelf button:disabled { opacity: 1; color: var(--soft); font-weight: 400; }
-#shelf img { width: 72px; height: 72px; }
+#shelf, #rolls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#balls button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 4px 10px; font-size: 14px; line-height: 1.2; background: none; }
+#balls button:not(:disabled):hover { background: #efebdf; }
+#balls button[aria-pressed='true'] { background: #e9e5d8; box-shadow: inset 0 0 0 2px var(--accent); }
+#balls button:disabled { opacity: 1; color: var(--soft); font-weight: 400; }
+#shelf img, #rolls img { width: 72px; height: 72px; }
+#rolls img { border-radius: 8px; box-shadow: inset 0 0 0 1px #0002; }
 #shelf :disabled img { filter: brightness(0); opacity: 0.16; }
+#rolls :disabled img { filter: grayscale(1); opacity: 0.35; }
 #about { color: var(--soft); }
 
 /* A strip of paper unrolls across the room and the ball's name drops onto it. */
@@ -201,8 +203,8 @@ progress::-moz-progress-bar { background: #6f9b73; }
   .lesson { grid-template-columns: 1fr; gap: 8px; }
   #demo { width: 190px; }
   #facts { left: 20px; right: 20px; justify-content: space-between; }
-  #foot { left: 20px; bottom: 80px; right: 176px; }
-  #lens { right: 20px; bottom: 80px; }
+  #foot { left: 20px; bottom: 126px; right: 176px; }
+  #lens { right: 20px; bottom: 126px; }
   #win { inset: 46% 0 auto; }
   #lens { width: 140px; }
   #meter { width: 200px; }
