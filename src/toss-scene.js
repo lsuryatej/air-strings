@@ -661,7 +661,6 @@ export class Scene {
     sun.position.set(-6.5, 6.2, 2.5);
     sun.target.position.set(0.6, 0.4, -3.8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
     Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 8, bottom: -8, near: 0.5, far: 24 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
@@ -864,11 +863,19 @@ export class Scene {
     this.lit = 0;
   }
 
+  // How finely to draw, from pace.js.
+  setDetail({ pixels, shadows }) {
+    this.pixels = pixels;
+    this.sun.shadow.mapSize.set(shadows, shadows);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
+
   // shift: how far right of centre to draw the room, as a share of the width.
   draw(game, held, dt, shift = 0) {
     const { canvas, renderer, camera } = this;
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    const dpr = Math.min(devicePixelRatio, 2);
+    const dpr = Math.min(devicePixelRatio, this.pixels);
     if (this.w !== w || this.h !== h || this.dpr !== dpr) {
       Object.assign(this, { w, h, dpr });
       renderer.setPixelRatio(dpr);

@@ -2,6 +2,7 @@ import { Coach } from './coach.js';
 import { View } from './draw.js';
 import { Grip } from './grip.js';
 import { THROWS, dayOf, resultText, throwsFor } from './daily.js';
+import { LEVELS, Pace } from './pace.js';
 import { PAPERS, homeOf, owned, paper } from './papers.js';
 import { GOALS, ROOMS, room } from './rooms.js';
 import { AIM, COMFORT, Game, SHEETS, WARMUP_THROWS, flick } from './toss-game.js';
@@ -40,7 +41,10 @@ const isOpen = (p) => (p.room ? roomIsOpen(p.room) : unlocked(p.ball ?? p.wall))
 if (!roomIsOpen(room(saved.room))) delete saved.room;
 const save = () => localStorage.setItem('paper-toss-2', JSON.stringify(saved));
 
+const isPhone = matchMedia('(pointer: coarse)').matches;
+const pace = new Pace(isPhone ? 1 : 0);
 const scene = new Scene($('scene'));
+scene.setDetail(LEVELS[pace.level]);
 const lens = new View($('lens'));
 const demo = new Coach($('demo'), [...$('steps').children]);
 const reminder = new Coach($('coach'));
@@ -354,6 +358,7 @@ function prompt(t) {
 
 function render(t) {
   requestAnimationFrame(render);
+  if (pace.frame(t - last)) scene.setDetail(LEVELS[pace.level]);
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   const before = game.ball;
@@ -410,7 +415,8 @@ async function start(kind) {
   try {
     sounds ??= new Sounds();
     sounds.resume();
-    if (kind === 'hand') await runCamera(video, { onStatus: status, onHands });
+    if (kind === 'hand') await runCamera(video, { onStatus: status, onHands, hands: isPhone ? 1 : 2, small: isPhone });
+    if (kind === 'hand') ratio = video.videoHeight / video.videoWidth;
     game = new Game({ best: saved.best, emit: onGame, typical: COMFORT[kind], found: [...saved.found], room: room(saved.room) });
     Object.assign(game, { power: saved.power, paper: paper(saved.paper) });
     input = kind;
