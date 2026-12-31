@@ -4,7 +4,7 @@ import { View } from './draw.js';
 import { Grip } from './grip.js';
 import { THROWS, dayOf, resultText, throwsFor } from './daily.js';
 import { FEATS, feat } from './feats.js';
-import { LEVELS, Pace } from './pace.js';
+import { LEVELS, Pace, isEarly } from './pace.js';
 import { PAPERS, homeOf, owned, paper } from './papers.js';
 import { power } from './powers.js';
 import { GOALS, ROOMS, room } from './rooms.js';
@@ -69,7 +69,7 @@ function status(text, { error = false, share } = {}) {
 }
 
 const isPhone = matchMedia('(pointer: coarse)').matches;
-const pace = new Pace(isPhone ? 1 : 0);
+const pace = new Pace();
 const scene = (() => {
   try {
     return new Scene($('scene'));
@@ -265,12 +265,15 @@ function drawShelf() {
   // What you have comes first, then what is nearest.
   const order = [...shown.filter(unlocked), ...shown.filter((p) => !unlocked(p)).sort((a, b) => (a.at ?? 1e4) - (b.at ?? 1e4))];
   $('shelf').replaceChildren(...order.map((p) => choice(p, made[list.indexOf(p)], one(saved[key]).id, () => use(p.id))));
-  const { name, note } = one(saved[key]);
-  const hidden = ROOMS.every((r) => r.targets.every((t) => saved.found.includes(t.id))) ? ' You have found every hidden target.' : ROOMS.filter(known).map((r) => {
+  const chosen = one(saved[key]);
+  $('about-picture').src = made[list.indexOf(chosen)];
+  $('about-name').textContent = chosen.name;
+  $('about-note').textContent = tab === 'balls' ? chosen.note ?? 'Flies like plain paper.' : 'Only for looks.';
+  $('hunt').hidden = tab !== 'balls';
+  $('hunt').textContent = ROOMS.every((r) => r.targets.every((t) => saved.found.includes(t.id))) ? 'You have found every hidden target.' : ROOMS.filter(known).map((r) => {
     const n = r.targets.filter((t) => saved.found.includes(t.id)).length;
-    return ` ${r.name}: ${n} of ${r.targets.length} hidden targets found.`;
-  }).join('');
-  $('about').textContent = tab === 'balls' ? `${name}. ${note ?? 'Flies like plain paper.'}${hidden}` : `${name}. Only for looks.`;
+    return `${r.name}: ${n} of ${r.targets.length} hidden targets found.`;
+  }).join(' ');
 }
 
 // New balls are shown one at a time, over the room.
@@ -436,6 +439,7 @@ function prompt(t) {
 
 function render(t) {
   requestAnimationFrame(render);
+  if (isEarly(t - last)) return;
   if (pace.frame(t - last)) scene.setDetail(LEVELS[pace.level]);
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;

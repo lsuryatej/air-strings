@@ -102,7 +102,11 @@ h3 { font-size: 20px; line-height: 1.2; }
 #shelf :disabled img { filter: brightness(0); opacity: 0.16; }
 #shelf.walls img { border-radius: 8px; box-shadow: inset 0 0 0 1px #0002; }
 #shelf.walls :disabled img { filter: grayscale(1); opacity: 0.35; }
-#about { color: var(--soft); }
+/* Stays in view while the shelf scrolls under it. */
+#about { position: sticky; top: -20px; z-index: 1; display: flex; align-items: center; gap: 14px; min-height: 92px; margin: -4px -20px; padding: 10px 20px; line-height: 1.35; background: var(--paper); border-bottom: 1px solid #e3decf; }
+#about img { flex: none; width: 72px; height: 72px; }
+#about strong { display: block; font-size: 18px; }
+#about span, #hunt { color: var(--soft); }
 
 /* A strip of paper unrolls across the room and the ball's name drops onto it. */
 #win {

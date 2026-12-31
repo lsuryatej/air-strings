@@ -864,8 +864,10 @@ export class Scene {
     this.fans = [makeFan(1), makeFan(-1)];
     this.scene.add(this.bin, ...this.fans);
     this.spec = paper();
+    this.skins = {}; // a material for each ball used so far, and the bins the same way
+    this.bins = {};
     this.paperGeo = ballGeometry(this.spec);
-    this.paperMat = ballMaterial(this.spec);
+    this.paperMat = this.skins[this.spec.id] = ballMaterial(this.spec);
     this.paper = mesh(this.paperGeo, this.paperMat);
     this.paper.visible = false;
     this.scene.add(this.paper);
@@ -977,13 +979,14 @@ export class Scene {
   setPaper(id) {
     this.spec = paper(id);
     this.paperGeo = ballGeometry(this.spec);
-    this.paperMat = ballMaterial(this.spec);
+    this.paperMat = this.skins[this.spec.id] ??= ballMaterial(this.spec);
     Object.assign(this.paper, { geometry: this.paperGeo, material: this.paperMat });
   }
 
   setBin(id) {
     this.bin.clear();
-    this.bin.add(makeBin(binOf(id)));
+    const spec = binOf(id);
+    this.bin.add((this.bins[spec.id] ??= makeBin(spec)));
   }
 
   setWall(id) {
