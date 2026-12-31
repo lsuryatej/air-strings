@@ -1,5 +1,8 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import { bin as binOf } from './bins.js';
 import { paper } from './papers.js';
+import { power } from './powers.js';
+import { SHAPES } from './toss-shapes.js';
 import { tile, wall } from './walls.js';
 import { ROOMS } from './rooms.js';
 import { BALL, BIN, WALL } from './toss-game.js';
@@ -90,9 +93,15 @@ function paperGeometry() {
   return (crumpled = geo);
 }
 
-function makeBin() {
+function ballGeometry({ shape }) {
+  return shape ? (SHAPES[shape].made ??= SHAPES[shape].make()) : paperGeometry();
+}
+
+// spec: one of those in bins.js. The outside is only for show: every bin catches the same.
+function makeBin({ color = '#ffffff', rim, wire, paint, brim, handles, glow, roughness = 0.5, metalness = 0 }) {
   const bin = new THREE.Group();
-  const wire = texture(64, 64, (g) => {
+  const finish = { roughness, metalness };
+  const mesh64 = wire && texture(64, 64, (g) => {
     g.strokeStyle = '#fff';
     g.lineWidth = 9;
     g.beginPath();
@@ -104,7 +113,7 @@ function makeBin() {
   }, [30, 11]);
   const side = mesh(
     new THREE.CylinderGeometry(BIN.radius, BIN.base, BIN.height, 48, 1, true),
-    mat({ color: COLORS.bin, alphaMap: wire, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5 }),
+    mat({ color, side: THREE.DoubleSide, ...finish, ...(wire && { alphaMap: mesh64, alphaTest: 0.4 }), ...(paint && { map: texture(1024, 256, paint) }) }),
     { at: [0, BIN.height / 2, 0] },
   );
   // A shadow made from the mesh itself flickers, so a plain stand-in casts it.
@@ -113,14 +122,63 @@ function makeBin() {
     new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
     { at: [0, BIN.height / 2, 0], receive: false });
   const hoop = (r, y, tube, color) => {
-    const m = mesh(new THREE.TorusGeometry(r, tube, 12, 64), mat({ color, roughness: 0.4 }), { at: [0, y, 0] });
+    const m = mesh(new THREE.TorusGeometry(r, tube, 12, 64), mat({ color, roughness: Math.min(roughness, 0.5), metalness }), { at: [0, y, 0] });
     m.rotation.x = Math.PI / 2;
     return m;
   };
-  const bottom = mesh(new THREE.CircleGeometry(BIN.base, 32), mat({ color: COLORS.bin }), { at: [0, 0.012, 0] });
-  bottom.rotation.x = -Math.PI / 2;
-  bin.add(side, shade, bottom, hoop(BIN.radius, BIN.height, 0.014, COLORS.accent), hoop(BIN.base, 0.014, 0.014, COLORS.bin));
+  const disc = (r, y, material) => {
+    const m = mesh(new THREE.CircleGeometry(r, 40), material, { at: [0, y, 0] });
+    m.rotation.x = -Math.PI / 2;
+    return m;
+  };
+  bin.add(side, shade, disc(BIN.base, 0.012, mat({ color: wire ? color : '#3a352f' })), hoop(BIN.radius, BIN.height, wire ? 0.014 : 0.018, rim), hoop(BIN.base, 0.014, 0.014, wire ? color : rim));
+  if (brim) {
+    const m = mesh(new THREE.RingGeometry(BIN.radius, BIN.radius + 0.12, 48), mat({ color: rim, side: THREE.DoubleSide, ...finish }), { at: [0, BIN.height, 0] });
+    m.rotation.x = -Math.PI / 2;
+    bin.add(m, hoop(BIN.radius + 0.12, BIN.height, 0.009, rim));
+  }
+  if (handles) {
+    for (const s of [-1, 1]) {
+      const m = mesh(new THREE.TorusGeometry(0.062, 0.013, 10, 32), mat({ color: rim, ...finish }), { at: [s * (BIN.radius + 0.03), BIN.height - 0.12, 0] });
+      bin.add(m);
+    }
+  }
+  if (glow) {
+    const m = disc(BIN.base + 0.055, 0.47, mat({ color: glow, emissive: new THREE.Color(glow), emissiveIntensity: 0.8 }));
+    m.castShadow = false;
+    bin.add(m);
+  }
   return bin;
+}
+
+// A round paper tag on a thread, with the power-up drawn on it.
+const TAG_SIZE = 0.15;
+function makeTag() {
+  const tag = new THREE.Group();
+  const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const disc = mesh(new THREE.CircleGeometry(TAG_SIZE, 48), mat({ map, side: THREE.DoubleSide, roughness: 0.9 }), { receive: false });
+  const thread = mesh(new THREE.CylinderGeometry(0.003, 0.003, 3, 6), mat({ color: '#6b6455' }), { cast: false, at: [0, TAG_SIZE + 1.49, 0] });
+  tag.add(disc, thread);
+  tag.userData.show = (id) => {
+    const { color, icon } = power(id);
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = COLORS.paper;
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(128, 128, 110, 0, 7);
+    g.fill();
+    g.translate(56, 56);
+    g.scale(6, 6);
+    Object.assign(g, { strokeStyle: COLORS.paper, lineWidth: 2.1, lineCap: 'round', lineJoin: 'round' });
+    g.stroke(new Path2D(icon));
+    map.needsUpdate = true;
+  };
+  tag.visible = false;
+  return tag;
 }
 
 function makeFan(sign) {
@@ -304,6 +362,84 @@ function carpetTexture() {
       }
     }
   }, [15, 9]);
+}
+
+function concreteTexture() {
+  return texture(1024, 1024, (g) => {
+    g.fillStyle = '#a9a69e';
+    g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 5200; i++) {
+      g.fillStyle = `hsl(40 5% ${56 + rand() * 18}% / 0.35)`;
+      g.fillRect(rand() * 1024, rand() * 1024, 2 + rand() * 4, 2 + rand() * 4);
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = rand() * 1024, y = rand() * 1024, r = 40 + rand() * 70;
+      const stain = g.createRadialGradient(x, y, 0, x, y, r);
+      stain.addColorStop(0, 'rgb(70 66 60 / 0.28)');
+      stain.addColorStop(1, 'rgb(70 66 60 / 0)');
+      g.fillStyle = stain;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.fillStyle = 'rgb(80 76 70 / 0.5)';
+    g.fillRect(0, 0, 1024, 5);
+    g.fillRect(0, 0, 5, 1024);
+  }, [7, 4]);
+}
+
+// A workbench, a pegboard of tools and the pole and board of the hoop.
+function makeGarage() {
+  const g = new THREE.Group();
+  const [bench, board] = ROOMS[2].solids;
+  const wood = mat({ color: '#b98a58', roughness: 0.75 }), steel = mat({ color: '#6a7478', roughness: 0.4 }), dark = mat({ color: COLORS.bin });
+  g.add(box(bench.w * 2, bench.h * 2, bench.d * 2, wood, [bench.x, bench.y, -bench.z]));
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(box(0.06, 0.72, 0.06, steel, [bench.x + x * (bench.w - 0.05), 0.36, -bench.z + z * (bench.d - 0.05)]));
+  g.add(box(bench.w * 2 - 0.1, 0.03, bench.d * 2 - 0.1, wood, [bench.x, 0.2, -bench.z]));
+  for (const [x, w, h, color] of [[-0.45, 0.34, 0.26, '#8d6a4a'], [0.05, 0.28, 0.2, '#4c6a7d'], [0.42, 0.3, 0.3, '#8d6a4a']]) g.add(box(w, h, 0.34, mat({ color, roughness: 0.95 }), [bench.x + x, 0.215 + h / 2, -bench.z]));
+  // Tools hang flat on the wall, out of the way of every throw.
+  const wall = -WALL + 0.03;
+  const pegs = texture(256, 128, (c) => {
+    c.fillStyle = '#c9a777';
+    c.fillRect(0, 0, 256, 128);
+    c.fillStyle = '#8a6b44';
+    for (let y = 8; y < 128; y += 16) for (let x = 8; x < 256; x += 16) c.fillRect(x - 1.5, y - 1.5, 3, 3);
+  });
+  g.add(mesh(new THREE.BoxGeometry(1.7, 0.85, 0.03), mat({ map: pegs }), { at: [3.2, 1.55, wall] }));
+  const hang = (part, x, y, turn = 0) => {
+    part.position.set(3.2 + x, 1.55 + y, wall + 0.035);
+    part.rotation.z = turn;
+    g.add(part);
+  };
+  const tool = (head, w, h, grip) => {
+    const t = new THREE.Group();
+    t.add(box(0.035, 0.34, 0.02, mat({ color: grip }), [0, -0.08, 0]), box(w, h, 0.025, steel, [0, 0.12, 0]));
+    if (head) t.add(head);
+    return t;
+  };
+  hang(tool(null, 0.18, 0.06, '#9a5a30'), -0.6, 0.08);
+  hang(tool(null, 0.03, 0.24, '#c23b34'), -0.3, 0.02);
+  hang(tool(null, 0.05, 0.2, '#2f5d62'), -0.08, 0.02, 0.05);
+  const loop = mesh(new THREE.TorusGeometry(0.13, 0.018, 10, 36), mat({ color: '#d9622b' }));
+  hang(loop, 0.24, 0.08);
+  hang(tool(null, 0.24, 0.04, '#e3a92b'), 0.6, 0.05, -0.04);
+
+  const sheet = texture(512, 368, (c) => {
+    c.fillStyle = '#f6f3ea';
+    c.fillRect(0, 0, 512, 368);
+    c.strokeStyle = COLORS.accent;
+    c.lineWidth = 16;
+    c.strokeRect(12, 12, 488, 344);
+    c.strokeRect(166, 128, 180, 140);
+    c.fillStyle = COLORS.accent;
+    c.beginPath();
+    c.arc(256, 198, 26, 0, 7);
+    c.fill();
+  });
+  const face = mesh(new THREE.BoxGeometry(board.w * 2, board.h * 2, board.d * 2), mat({ map: sheet, roughness: 0.5 }), { at: [board.x, board.y, -board.z] });
+  const pole = mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.1, 18), dark, { at: [board.x, 1.05, -board.z - 0.3] });
+  const arm = box(0.05, 0.05, 0.32, dark, [board.x, 2.08, -board.z - 0.16]);
+  const foot = box(0.62, 0.12, 0.46, dark, [board.x, 0.06, -board.z - 0.3]);
+  g.add(face, pole, arm, foot, box(0.1, 0.03, 0.06, dark, [board.x, 1.845, -board.z + 0.035]));
+  return g;
 }
 
 function makeBookcase() {
@@ -511,6 +647,82 @@ const THINGS = {
     g.userData.floor = t.floor - 0.02;
     return g;
   },
+  tyre(t) {
+    const rubber = mat({ color: '#2f3235', roughness: 0.9 });
+    const g = new THREE.Group();
+    for (const [i, turn] of [0, 0.4].entries()) {
+      const tyre = mesh(new THREE.TorusGeometry(0.235, 0.105, 16, 48), rubber, { at: [i * 0.018, 0.115 + i * 0.23, 0] });
+      tyre.rotation.set(Math.PI / 2, 0, turn);
+      g.add(tyre);
+      for (const y of [-0.04, 0.04]) g.add(ring(0.337, 0.007, mat({ color: '#212426' }), 0.115 + i * 0.23 + y));
+    }
+    g.add(ring(t.radius + 0.05, 0.006, mat({ color: '#e8e4d8' }), 0.45));
+    return g;
+  },
+  hoop(t) {
+    const g = new THREE.Group();
+    g.add(ring(t.radius, 0.013, mat({ color: COLORS.accent, roughness: 0.4 }), t.y));
+    const net = texture(64, 64, (c) => {
+      c.strokeStyle = '#fff';
+      c.lineWidth = 7;
+      c.beginPath();
+      for (const o of [-64, 0, 64]) {
+        c.moveTo(o, 0); c.lineTo(o + 64, 64);
+        c.moveTo(o + 64, 0); c.lineTo(o, 64);
+      }
+      c.stroke();
+    }, [12, 4]);
+    g.add(mesh(new THREE.CylinderGeometry(t.radius, t.base, t.y - t.floor, 32, 1, true), both({ color: '#f4f0e4', alphaMap: net, alphaTest: 0.4 }), { cast: false, at: [0, (t.y + t.floor) / 2, 0] }));
+    return g;
+  },
+  toolbox(t) {
+    const red = mat({ color: '#b3362c', roughness: 0.4 });
+    const g = tray(0.44, t.y - t.floor, 0.38, 0.012, red);
+    const steel = mat({ color: '#b9c0c2', roughness: 0.3, metalness: 0.4 });
+    const spanner = box(0.03, 0.012, 0.3, steel, [-0.1, 0.02, 0]);
+    spanner.rotation.y = 0.5;
+    const lid = box(0.44, 0.012, 0.3, red, [0, t.y - t.floor + 0.13, -0.2]);
+    lid.rotation.x = 1.25;
+    g.add(spanner, lid, box(0.05, 0.05, 0.012, steel, [0, 0.12, 0.194]));
+    g.userData.floor = t.floor;
+    return g;
+  },
+  tin(t) {
+    const h = t.y - t.floor;
+    const label = texture(256, 128, (c) => {
+      c.fillStyle = '#f3efe4';
+      c.fillRect(0, 0, 256, 128);
+      c.fillStyle = '#2f9a86';
+      c.beginPath();
+      c.moveTo(0, 0); c.lineTo(256, 0); c.lineTo(256, 40);
+      for (let x = 256; x >= 0; x -= 8) c.lineTo(x, 46 + 22 * Math.abs(Math.sin(x * 0.075)) + (x % 5) * 3);
+      c.fill();
+    });
+    const g = cup(t.radius, t.base, h, both({ map: label, roughness: 0.4 }));
+    const paint = mesh(new THREE.CircleGeometry(t.radius - 0.004, 32), mat({ color: '#2f9a86', roughness: 0.2 }), { cast: false, at: [0, 0.05, 0] });
+    paint.rotation.x = -Math.PI / 2;
+    const handle = mesh(new THREE.TorusGeometry(t.radius + 0.012, 0.004, 8, 32, Math.PI), mat({ color: '#a9b0b2', metalness: 0.4 }), { at: [0, h - 0.04, 0.02] });
+    handle.rotation.x = 2.4;
+    g.add(paint, handle, ring(t.radius, 0.008, mat({ color: '#c4cacb', roughness: 0.3, metalness: 0.4 }), h));
+    g.userData.floor = t.floor;
+    return g;
+  },
+  truck(t) {
+    const g = new THREE.Group();
+    const yellow = mat({ color: '#e3a92b', roughness: 0.4 }), dark = mat({ color: '#2b2f31' });
+    const bed = tray(0.46, t.y - 0.15, 0.42, 0.016, yellow);
+    bed.position.y = 0.15;
+    g.add(bed, box(0.76, 0.035, 0.34, dark, [0.12, 0.13, 0]));
+    g.add(box(0.2, 0.2, 0.38, mat({ color: '#c2412f', roughness: 0.4 }), [0.38, 0.25, 0]), box(0.1, 0.09, 0.385, mat({ color: '#bcd6de', roughness: 0.2 }), [0.42, 0.29, 0]));
+    for (const x of [-0.14, 0.38]) for (const z of [-0.2, 0.2]) {
+      const wheel = mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 24), dark, { at: [x, 0.085, z] });
+      wheel.rotation.x = Math.PI / 2;
+      const cap = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.064, 16), yellow, { at: [x, 0.085, z] });
+      cap.rotation.x = Math.PI / 2;
+      g.add(wheel, cap);
+    }
+    return g;
+  },
   pens(t) {
     const clay = both({ color: '#e0a33a', roughness: 0.4 });
     const g = cup(t.radius, t.base, t.y - t.floor, clay);
@@ -539,6 +751,7 @@ function wallTexture(w, width, height) {
   t.anisotropy = 8;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(width / (w.size ?? 2), height / (w.size ?? 2));
+  if (w.once) t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
 
@@ -557,32 +770,50 @@ function rollGeometry() {
   return geo;
 }
 
-function ballMaterial({ color = '#ffffff', paint, roughness = 0.95, metalness = 0, glow }) {
-  const m = mat({ color, roughness, metalness, flatShading: true, map: paint ? texture(256, 256, paint) : null });
+function ballMaterial({ color = '#ffffff', paint, light, roughness = 0.95, metalness = 0, glow, clear, shape }) {
+  const { flat, painted } = SHAPES[shape] ?? { flat: true };
+  const width = shape && !['donut', 'dice'].includes(shape) ? 512 : 256;
+  const m = mat({ color, roughness, metalness, flatShading: Boolean(flat), vertexColors: Boolean(painted), map: paint ? texture(width, 256, paint) : null });
+  if (shape === 'plane') m.side = THREE.DoubleSide;
+  if (clear) Object.assign(m, { transparent: true, opacity: clear });
+  if (light) Object.assign(m, { emissive: new THREE.Color('#ffffff'), emissiveMap: texture(width, 256, light), emissiveIntensity: 0.6 });
   if (glow) Object.assign(m, { emissive: new THREE.Color(glow), emissiveIntensity: 0.55 });
   return m;
 }
+function forget(material) {
+  material.map?.dispose();
+  material.emissiveMap?.dispose();
+  material.dispose();
+}
 
-// Small pictures of balls, for choosing one.
-export function portraits(balls, size = 176) {
+// Small pictures of balls or bins, for choosing one.
+export function portraits({ balls = [], bins = [] }, size = 176) {
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
   sun.position.set(-2, 3, 3);
   scene.add(sun, new THREE.HemisphereLight('#f4f7ff', '#b3a48c', 1.9));
-  const camera = new THREE.PerspectiveCamera(19, 1, 0.1, 4);
-  camera.position.z = 0.5;
-  const ball = new THREE.Mesh(paperGeometry());
-  ball.rotation.set(0.3, 0.5, 0.2);
-  scene.add(ball);
-  const pictures = balls.map((p) => {
-    ball.material = ballMaterial(p);
+  const camera = new THREE.PerspectiveCamera(19, 1, 0.1, 9);
+  const shoot = (thing) => {
+    scene.add(thing);
     renderer.render(scene, camera);
-    ball.material.map?.dispose();
-    ball.material.dispose();
+    scene.remove(thing);
     return canvas.toDataURL();
+  };
+  camera.position.z = 0.5;
+  const pictures = balls.map((p) => {
+    const ball = new THREE.Mesh(ballGeometry(p), ballMaterial(p));
+    ball.rotation.set(...(SHAPES[p.shape]?.face ?? [0.3, 0.5, 0.2]));
+    const picture = shoot(ball);
+    forget(ball.material);
+    return picture;
   });
+  if (bins.length) {
+    camera.position.set(0, 1.35, 2.55);
+    camera.lookAt(0, 0.3, 0);
+    pictures.push(...bins.map((b) => shoot(makeBin(b))));
+  }
   renderer.dispose();
   renderer.forceContextLoss();
   return pictures;
@@ -602,6 +833,12 @@ const NIGHT = [
   { from: 18, sun: '#ffab8a', sunPower: 2.4, sky: '#cdbfe4', skyPower: 1.5 },
 ];
 
+const ROOM_LOOKS = {
+  study: { furniture: () => [makeDesk(), makeBookcase()], floor: floorTexture, shine: 0.62 },
+  office: { furniture: () => [makeOffice()], floor: carpetTexture, hours: NIGHT },
+  garage: { furniture: () => [makeGarage()], floor: concreteTexture, shine: 0.8 },
+};
+
 export class Scene {
   constructor(canvas) {
     this.canvas = canvas;
@@ -617,21 +854,25 @@ export class Scene {
     this.#room();
     this.#light();
 
-    this.bin = makeBin();
+    this.bin = new THREE.Group();
     this.bin.position.z = -2;
+    this.tag = makeTag();
+    this.scene.add(this.tag);
     this.things = {};
     this.rooms = {};
     this.setRoom(ROOMS[0]);
     this.fans = [makeFan(1), makeFan(-1)];
     this.scene.add(this.bin, ...this.fans);
-    this.paperGeo = paperGeometry();
-    this.paperMat = mat({ color: COLORS.paper, roughness: 0.95, flatShading: true });
+    this.spec = paper();
+    this.paperGeo = ballGeometry(this.spec);
+    this.paperMat = ballMaterial(this.spec);
     this.paper = mesh(this.paperGeo, this.paperMat);
     this.paper.visible = false;
     this.scene.add(this.paper);
     this.#dust();
     this.#prize();
     this.setWall();
+    this.setBin();
     this.setNumber(0);
   }
 
@@ -706,14 +947,14 @@ export class Scene {
         this.things[t.id] = thing;
         g.add(thing);
       }
-      g.add(...(id === 'office' ? [makeOffice()] : [makeDesk(), makeBookcase()]));
-      const map = id === 'office' ? carpetTexture() : floorTexture();
-      this.rooms[id] = { furniture: g, floor: map, hours: id === 'office' ? NIGHT : HOURS };
+      const { furniture, floor, shine = 0.95, hours = HOURS } = ROOM_LOOKS[id];
+      g.add(...furniture());
+      this.rooms[id] = { furniture: g, floor: floor(), shine, hours };
       this.scene.add(g);
     }
     for (const [key, r] of Object.entries(this.rooms)) r.furniture.visible = key === id;
     this.floor.material.map = this.rooms[id].floor;
-    this.floor.material.roughness = id === 'office' ? 0.95 : 0.62;
+    this.floor.material.roughness = this.rooms[id].shine;
     this.floor.material.needsUpdate = true;
     this.wobbles.clear();
   }
@@ -734,8 +975,15 @@ export class Scene {
   }
 
   setPaper(id) {
-    this.paperMat = ballMaterial(paper(id));
-    this.paper.material = this.paperMat;
+    this.spec = paper(id);
+    this.paperGeo = ballGeometry(this.spec);
+    this.paperMat = ballMaterial(this.spec);
+    Object.assign(this.paper, { geometry: this.paperGeo, material: this.paperMat });
+  }
+
+  setBin(id) {
+    this.bin.clear();
+    this.bin.add(makeBin(binOf(id)));
   }
 
   setWall(id) {
@@ -756,9 +1004,10 @@ export class Scene {
   // Paper stays on the floor after a miss, and in a target after a hit.
   leave(ball) {
     const m = mesh(this.paperGeo, this.paperMat, { at: [ball.x, ball.y, -ball.z] });
-    m.rotation.set(ball.spin, ball.spin * 0.7, 0);
+    if (this.spec.shape === 'plane') m.rotation.set(0, ball.spin, 0.5);
+    else m.rotation.set(ball.spin, ball.spin * 0.7, 0);
     const thing = this.things[ball.inside?.id];
-    if (thing) {
+    if (thing && !ball.fell) {
       this.scene.updateMatrixWorld();
       for (const old of this.litter.filter((l) => l.parent === thing)) this.#bin(old);
       thing.worldToLocal(m.position);
@@ -787,24 +1036,56 @@ export class Scene {
     this.scene.add(this.scraps);
   }
 
-  // ball, wall or room: what was unlocked. from: the target that was hit, if any.
-  celebrate({ ball, wall: w, room }, from) {
-    this.prize.geometry = room ? (this.keyGeo ??= keyGeometry()) : ball ? this.paperGeo : (this.rollGeo ??= rollGeometry());
-    this.prize.material = room ? mat({ color: '#eab62f', roughness: 0.3, metalness: 0.35 }) : ball ? ballMaterial(ball) : mat({ map: wallTexture(w, 1.6, 1.6), roughness: 0.9, side: THREE.DoubleSide });
+  // ball, wall, bin or room: what was unlocked. from: the target that was hit, if any.
+  celebrate({ ball, wall: w, bin, room }, from) {
+    this.prize.clear();
+    this.prize.geometry = room ? (this.keyGeo ??= keyGeometry()) : ball ? ballGeometry(ball) : bin ? new THREE.BufferGeometry() : (this.rollGeo ??= rollGeometry());
+    this.prize.material = room ? mat({ color: '#eab62f', roughness: 0.3, metalness: 0.35 }) : ball ? ballMaterial(ball) : bin ? mat({}) : mat({ map: wallTexture(w, 1.6, 1.6), roughness: 0.9, side: THREE.DoubleSide });
+    if (bin) {
+      const small = makeBin(bin);
+      small.scale.setScalar(0.24);
+      small.position.y = -0.075;
+      this.prize.add(small);
+    }
     this.show = { t: 0, leaving: 0 };
     this.prize.visible = true;
     if (calm.matches) return;
     const at = (from ? this.things[from] : this.bin).position;
-    const top = from ? this.things[from].userData.target.y : BIN.height;
+    this.#scatter({ x: at.x, y: from ? this.things[from].userData.target.y : BIN.height, z: at.z });
+  }
+
+  // Takes the tag down in a puff of paper.
+  popTag() {
+    if (!calm.matches && !this.scraps.visible) this.#scatter(this.tag.position, 0.4);
+  }
+
+  #scatter(at, force = 1) {
     const colors = [COLORS.accent, COLORS.paper, '#eab62f', '#2f5d62', '#6f9b73'].map((c) => new THREE.Color(c));
     this.scrap.forEach((s, i) => {
       const a = Math.random() * 7, out = 0.3 + Math.random() * 1.5;
-      Object.assign(s, { x: at.x, y: top, z: at.z, vx: Math.cos(a) * out, vy: 2.6 + Math.random() * 3, vz: Math.sin(a) * out + 0.6, r: a, spin: 4 + Math.random() * 9 });
+      Object.assign(s, { x: at.x, y: at.y, z: at.z, vx: Math.cos(a) * out * force, vy: (2.6 + Math.random() * 3) * force, vz: (Math.sin(a) * out + 0.6) * force, r: a, spin: 4 + Math.random() * 9 });
       this.scraps.setColorAt(i, colors[i % colors.length]);
     });
     this.scraps.instanceColor.needsUpdate = true;
     this.scraps.visible = true;
     this.fluttering = 4;
+  }
+
+  // The power-up comes down on its thread and turns a little in the wind.
+  #hang({ tag, wind }, dt, ease) {
+    const t = this.tag;
+    if (tag && this.tagged !== tag.id) {
+      t.userData.show(tag.id);
+      t.position.set(tag.x, tag.y + 1.6, -tag.z);
+    }
+    this.tagged = tag?.id;
+    t.visible = Boolean(tag);
+    if (!tag) return;
+    t.position.x += (tag.x - t.position.x) * ease(6);
+    t.position.y += (tag.y - t.position.y) * ease(6);
+    t.position.z += (-tag.z - t.position.z) * ease(6);
+    this.sway = (this.sway ?? 0) + dt;
+    t.rotation.set(0, calm.matches ? 0 : 0.5 * Math.sin(this.sway * 1.3), calm.matches ? 0 : 0.03 * Math.sin(this.sway * 1.9) + wind * 0.015);
   }
 
   putAway() {
@@ -824,11 +1105,11 @@ export class Scene {
       this.prize.position.set(0, 0.17 * (this.camera.fov / 42) + (calm.matches ? 0 : 0.008 * Math.sin(s.t * 2.4)), -1.35);
       const turn = calm.matches ? 0.5 : 5 * Math.exp(-2.5 * s.t);
       if (this.prize.geometry === this.rollGeo) this.prize.rotation.set(0.15, 0.4 + turn + (calm.matches ? 0 : 0.3 * Math.sin(s.t * 1.5)), 0.08);
+      else if (this.prize.children.length) this.prize.rotation.set(0.45, turn + (calm.matches ? 0 : s.t * 0.8), 0.12);
       else this.prize.rotation.set(0.35, turn + (calm.matches ? 0 : s.t * 1.1), 0.2);
       if (s.leaving >= 1) {
         this.prize.visible = false;
-        this.prize.material.map?.dispose();
-        this.prize.material.dispose();
+        forget(this.prize.material);
         this.show = null;
       }
     }
@@ -901,6 +1182,10 @@ export class Scene {
     const { bin } = this;
     bin.position.x += (game.bin.x - bin.position.x) * ease(9);
     bin.position.z += (-game.bin.z - bin.position.z) * ease(9);
+    const size = game.bin.radius / BIN.radius;
+    bin.scale.x += (size - bin.scale.x) * ease(9);
+    bin.scale.z = bin.scale.x;
+    this.#hang(game, dt, ease);
     for (const t of game.targets) if (t.drift) this.things[t.id].position.x = t.x;
     for (const [id, wb] of this.wobbles) {
       wb.speed += (-wb.angle * 260 - wb.speed * 9) * dt;
@@ -933,7 +1218,8 @@ export class Scene {
     this.paper.visible = Boolean(b);
     if (b) {
       this.paper.position.set(b.x, b.y, -(b.z ?? 0));
-      this.paper.rotation.set(-(b.spin ?? 0), (b.spin ?? 0) * 0.6, 0.3);
+      if (SHAPES[this.spec.shape]?.flies) this.paper.rotation.set(b.vz ? Math.atan2(b.vy, b.vz) : 0.35, b.vz ? -Math.atan2(b.vx, b.vz) : 0, 0);
+      else this.paper.rotation.set(-(b.spin ?? 0), (b.spin ?? 0) * 0.6, 0.3);
     }
 
     this.pop = Math.max(0, (this.pop ?? 0) - dt * 1.6);

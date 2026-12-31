@@ -18,7 +18,7 @@ const middle = (p, ids) => ({
 const sizeOf = (p) => Math.max(dist(p[0], p[9]), 1.4 * dist(p[5], p[17]));
 
 export class Grip {
-  // onRelease gets { speed, aim }, or null if the hand did not move, and the time.
+  // onRelease gets { speed, aim, whole }, or null if the hand did not move, and the time.
   constructor({ onRelease = () => {} } = {}) {
     this.onRelease = onRelease;
     this.reset();
@@ -104,6 +104,25 @@ export class Grip {
     return {
       speed: fastest((a, b) => a.points[4].y - b.points[4].y),
       aim: (end.points[4].x - recent[0].points[4].x) / end.size,
+      whole: this.#whole(end),
     };
+  }
+
+  // Another way to read the same throw, on trial in the aim test: from more of
+  // the hand, and a steadier slope over several pictures instead of the fastest
+  // two. On recorded throws it told soft from hard and left from right better.
+  #whole(end) {
+    const recent = this.path.filter((h) => end.t - h.t <= 320);
+    let speed = 0;
+    for (const [i, last] of recent.entries()) {
+      const run = recent.slice(0, i + 1).filter((h) => last.t - h.t <= 130);
+      if (run.length < 3) continue;
+      const mid = (of) => run.reduce((n, h) => n + of(h), 0) / run.length;
+      const t = mid((h) => h.t), y = mid((h) => h.pinch.y);
+      const slope = run.reduce((n, h) => n + (h.t - t) * (h.pinch.y - y), 0) / run.reduce((n, h) => n + (h.t - t) ** 2, 0);
+      speed = Math.max(speed, (-1000 * slope * TYPICAL) / end.size);
+    }
+    const x = (h) => middle(h.points, [0, 4, 5, 9, 13, 17]).x;
+    return { speed, aim: (x(end) - x(this.path.find((h) => end.t - h.t <= 400))) / end.size };
   }
 }

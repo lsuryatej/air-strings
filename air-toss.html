@@ -48,16 +48,17 @@
 
   <div id="hud" hidden>
     <dl id="facts">
-      <div><dt>Best run</dt><dd id="best">0</dd></div>
+      <div><dt id="best-name">Best run</dt><dd id="best">0</dd></div>
       <div><dt>Sheets left</dt><dd id="sheets"></dd></div>
       <div><dt>Wind</dt><dd id="wind">Still</dd></div>
     </dl>
+    <ul id="powers" aria-label="Power-ups running"></ul>
     <div id="menu">
-      <a href="train.html" id="training" hidden>Training room</a>
+      <a href="aim.html" id="training" hidden>Aim test</a>
       <a href="./">Air Strings</a>
       <button data-opens="help" aria-expanded="false" aria-controls="help">How to play</button>
       <button data-opens="games" aria-expanded="false" aria-controls="games">Games</button>
-      <button data-opens="balls" aria-expanded="false" aria-controls="balls">Balls<span class="more"> and walls</span></button>
+      <button data-opens="collection" aria-expanded="false" aria-controls="collection">Collection</button>
       <button data-opens="settings" aria-expanded="false" aria-controls="settings">Settings</button>
     </div>
     <section id="help" class="sheet" tabindex="0" aria-label="How to play" hidden>
@@ -73,7 +74,9 @@
         <dt>Too short or too long</dt><dd>Flick faster or slower. If it keeps happening, change Throw power in Settings.</dd>
         <dt>Wind</dt><dd>The arrow shows where it pushes the paper. Aim a little the other way.</dd>
         <dt>Points</dt><dd>1 for a basket, 2 for dead centre. Going in off the rim scores 1 extra. Each miss uses up a sheet, and you have three.</dd>
-        <dt>Without the camera</dt><dd>Press anywhere, flick up, then let go.</dd>
+        <dt>Power-ups</dt><dd>Paper tags come down on a thread in front of the bin. Throw through one to catch it. It works from your next throw.</dd>
+        <dt>New things to win</dt><dd>Baskets, hidden targets and challenges unlock balls, walls and bins. Collection shows what is next.</dd>
+        <dt>Without the camera</dt><dd>Press anywhere, flick up, then let go. Best scores are kept apart, because this is easier than using your hand.</dd>
         <dt>Hand not picked up</dt><dd>Check the small camera picture. Your whole hand should be in it, with light in front of you and not behind.</dd>
       </dl>
     </section>
@@ -89,12 +92,14 @@
       <p id="daily-best"></p>
       <button id="daily"></button>
     </section>
-    <section id="balls" class="sheet" hidden>
-      <h3>Choose your ball</h3>
-      <div id="shelf"></div>
+    <section id="collection" class="sheet" aria-label="Collection" hidden>
+      <div id="tabs">
+        <button data-tab="balls">Balls <span></span></button>
+        <button data-tab="walls">Walls <span></span></button>
+        <button data-tab="bins">Bins <span></span></button>
+      </div>
       <p id="about"></p>
-      <h3>Choose your wallpaper</h3>
-      <div id="rolls"></div>
+      <div id="shelf"></div>
     </section>
     <section id="settings" class="sheet" hidden>
       <label for="power">Throw power</label>

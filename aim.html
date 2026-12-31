@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Air Toss aim test</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..700&display=swap">
+  <link rel="stylesheet" href="toss.css">
+</head>
+<body>
+  <canvas id="scene" aria-label="A room with a waste basket to throw paper into"></canvas>
+  <div id="hud">
+    <dl id="facts" hidden>
+      <div><dt>Throw at</dt><dd id="spot"></dd></div>
+      <div><dt>Throws left</dt><dd id="left"></dd></div>
+    </dl>
+    <section id="over">
+      <h2 id="title">Aim test</h2>
+      <p id="text">Throw at the bin wherever it stands: 5 throws to warm up, then 4 rounds of 9. It takes about 4 minutes. Two ways of reading your hand take turns, and I won't say which is which until the end.</p>
+      <table id="result" hidden></table>
+      <div id="answers"><button id="start" class="primary">Start</button></div>
+      <p id="status" role="status">Only hand positions are saved, in a file on this computer. Never video.</p>
+      <a href="air-toss.html">Back to Air Toss</a>
+    </section>
+    <div id="foot"><p id="message" role="status" hidden></p></div>
+    <div id="camera" hidden><canvas id="lens" role="img" aria-label="Your camera, with the hand being tracked"></canvas></div>
+  </div>
+  <script>
+    addEventListener('error', (e) => {
+      if (e.target.tagName !== 'SCRIPT') return;
+      const status = document.getElementById('status');
+      status.textContent = 'Part of this page could not load. Check your connection, pause any ad blocker for this site, then reload.';
+      status.classList.add('error');
+    }, true);
+  </script>
+  <script type="module" src="src/aim-test.js"></script>
+</body>
+</html>

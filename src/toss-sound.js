@@ -61,6 +61,12 @@ export class Sounds {
     this.#burst({ freq: 900, to: 400, q: 0.8, gain: 0.3, length: 0.07 });
   }
 
+  // Two quick plucks and a rustle, for a power-up taken off its thread.
+  catch() {
+    [784, 1175].forEach((f, i) => this.#tone(f, { gain: 0.13, length: 0.35, delay: i * 0.07 }));
+    this.#burst({ freq: 3200, q: 1.5, gain: 0.2, length: 0.08 });
+  }
+
   over() {
     [392, 330, 262].forEach((f, i) => this.#tone(f, { gain: 0.1, length: 0.5, delay: i * 0.13 }));
   }

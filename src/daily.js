@@ -24,9 +24,10 @@ export function throwsFor(day) {
 }
 
 // marks: one of 'miss', 'in', 'centre' or 'find' for each throw. Text to paste to a friend.
-export function resultText(day, score, marks, link) {
+// how: like 'by hand', because the two ways to play are not equally hard.
+export function resultText(day, score, marks, link, how) {
   const [y, m, d] = day.split('-').map(Number);
   const date = new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
   const sign = { miss: '○', in: '●', centre: '◎', find: '◆' };
-  return `Air Toss, ${date}: ${score} ${score === 1 ? 'point' : 'points'}\n${marks.map((k) => sign[k]).join(' ')}\n${link}`;
+  return `Air Toss ${how}, ${date}: ${score} ${score === 1 ? 'point' : 'points'}\n${marks.map((k) => sign[k]).join(' ')}\n${link}`;
 }

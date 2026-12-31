@@ -33,7 +33,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(400)
         folder = HERE / "recordings"
         folder.mkdir(exist_ok=True)
-        name = datetime.now().strftime("flicks-%Y%m%d-%H%M%S.json")
+        name = datetime.now().strftime(("aim" if data.get("kind") == "aim" else "flicks") + "-%Y%m%d-%H%M%S.json")
         (folder / name).write_text(json.dumps(data, separators=(",", ":")))
         body = json.dumps({"saved": name}).encode()
         self.send_response(201)

@@ -3,7 +3,8 @@
 // targets: ordinary things that also catch paper. Nothing on screen says so:
 // players find out by hitting one. y: height of the opening. floor: its inside
 // bottom. drift: metres per second it moves to the right.
-// solids: furniture that paper bounces off, as a middle and half sizes.
+// through: paper drops out of the bottom again.
+// solids: furniture that paper bounces off, as a middle and half sizes. board: the hoop's backboard.
 export const ROOMS = [
   {
     id: 'study',
@@ -41,6 +42,21 @@ export const ROOMS = [
       { x: 2.25, y: 1.1, z: 4.98, w: 0.31, h: 0.19, d: 0.02 }, // screen
       { x: -2, y: 0.55, z: 5, w: 0.25, h: 0.55, d: 0.3 }, // filing cabinet
       { x: -1.35, y: 0.2, z: 3.84, w: 0.25, h: 0.17, d: 0.02 }, // briefcase lid
+    ],
+  },
+  {
+    id: 'garage',
+    name: 'Garage',
+    targets: [
+      { id: 'tyre', name: 'stack of tyres', points: 2, x: -1.4, z: 3.3, y: 0.46, floor: 0.02, radius: 0.17, base: 0.17 },
+      { id: 'hoop', name: 'hoop', points: 3, x: -2.1, z: 4.6, y: 1.85, floor: 1.52, radius: 0.21, base: 0.13, through: true },
+      { id: 'toolbox', name: 'toolbox', points: 3, x: 1.5, z: 4.42, y: 0.95, floor: 0.79, radius: 0.18, base: 0.18 },
+      { id: 'truck', name: 'toy truck', points: 4, x: -5, z: 6.1, y: 0.4, floor: 0.17, radius: 0.2, base: 0.19, drift: 0.6 },
+      { id: 'tin', name: 'paint tin', points: 5, x: 2.15, z: 4.65, y: 0.99, floor: 0.77, radius: 0.12, base: 0.12 },
+    ],
+    solids: [
+      { x: 1.9, y: 0.745, z: 4.75, w: 0.75, h: 0.025, d: 0.4 }, // workbench
+      { x: -2.1, y: 2.12, z: 4.86, w: 0.42, h: 0.3, d: 0.02, board: true },
     ],
   },
 ];

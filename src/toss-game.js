@@ -1,11 +1,15 @@
 // Air Toss rules and physics. Units: metres and seconds; x right, y up, z away.
 // No DOM in here, so throws can be tested in Node.
+import { POWERS, power } from './powers.js';
 import { ROOMS } from './rooms.js';
 
 export const BIN = { radius: 0.28, base: 0.2, height: 0.62 };
 export const BALL = 0.07;
 export const WALL = 7; // how far away the back wall is
 
+// Launch speed of the player's natural flick, and how much more a harder one gives.
+export const USUAL = 5.56;
+export const GRIP = 2.5;
 const ROAM = 5; // the vacuum turns up at one side and leaves at the other, this far out
 const AWAY = 9; // seconds it stays out of the room
 
@@ -21,19 +25,25 @@ const WEAK = 0.35; // share of a natural flick that is not a throw at all
 const NATURAL = 3.2; // metres a natural flick should carry
 const SIDEWAYS = 0.2; // aiming this far off the bin means aiming at something else: twice the stray of a straight throw
 const REACH = 2; // hidden targets stand further out than a thumb comfortably moves, so it counts for more
-const TRICKS = { furniture: 2, floor: 2, rim: 1 }; // bonus for going in off something
+const TRICKS = { furniture: 2, floor: 2, board: 1, rim: 1 }; // bonus for going in off something
 const PULL = 0.9; // help towards a hidden target the first time, when it is a lucky find
+const TAG = 0.24; // how near the ball has to pass to catch a power-up
+const FIRST_TAG = 3; // baskets before the first one
+const WIDE = 1.4;
+const SPRUNG = { pull: 14, reach: 2.2 }; // a springy floor also sends the ball the right way
 const AGAIN = 0.85; // and after that: they are small, so this does not fade like the bin's
 // Recorded aimed throws moved the thumb about one hand size sideways, which
 // should reach a bin near the wall.
 export const AIM = 0.4;
+// A point on the camera picture or window, as fractions, to a place in the room.
+export const place = (fx, fy) => ({ x: (fx - 0.5) * 2.2, y: 1.9 - fy * 1.25 });
 export const COMFORT = { hand: 0.4, mouse: 1.75 }; // a typical flick, until the player has warmed up
 
 const outward = (aim) => Math.max(-1, Math.min(1, aim * REACH));
 
 // Launch speed that lands a windless throw from height y0 in an opening at
 // height y, z metres away.
-function perfectSpeed(y0, { z, y }) {
+export function perfectSpeed(y0, { z, y }) {
   const rise = Math.max(0.2, y0 - y + z * Math.tan(ANGLE));
   return Math.sqrt((G * z * z) / (2 * Math.cos(ANGLE) ** 2 * rise));
 }
@@ -78,7 +88,12 @@ export class Game {
     this.score = 0;
     this.baskets = 0; // sets the difficulty
     this.streak = 0;
+    this.centres = 0; // dead centres in a row
+    this.hits = new Set(); // hidden targets hit in this run
     this.slump = 0; // misses in a row
+    this.powers = {}; // power-ups running, with the throws each has left
+    this.tag = null; // the one hanging in the room: { id, x, y, z }
+    this.quiet = 0; // throws since the last one hung there
     this.sheets = daily?.length ?? SHEETS;
     this.setUp();
   }
@@ -97,34 +112,83 @@ export class Game {
     this.ball = null;
     this.bin = { ...BIN, x: 0, z: NATURAL, y: BIN.height, floor: 0 };
     this.wind = 0;
+    if (this.powers.wide) for (const k of ['radius', 'base']) this.bin[k] *= WIDE;
     if (this.daily) {
       const { x, z, wind } = this.daily[this.marks.length] ?? { x: 0, z: NATURAL, wind: 0 };
       Object.assign(this.bin, { x, z });
       this.wind = wind;
       return;
     }
-    if (this.warmup || this.slump >= 2) return;
+    if (this.warmup) return;
+    if (this.slump >= 2) return this.#hang();
     const either = () => this.random() * 2 - 1;
     if (n >= 2) {
       const by = either() * Math.min(1.7, 0.3 + n * 0.08);
       this.bin.z = Math.max(NEAREST, NATURAL + by);
     }
-    if (n >= 4) this.bin.x = either() * Math.min(0.8, n * 0.05);
-    if (n >= 5) {
+    // A wide bin keeps clear of the things beside it.
+    if (n >= 4) this.bin.x = either() * Math.min(this.powers.wide ? 0.7 : 0.8, n * 0.05);
+    if (n >= 5 && !this.powers.calm) {
       // Never a token breeze: wind is either worth aiming against or absent.
       const limit = Math.min(5, 1.6 + (n - 5) * 0.2);
       this.wind = Math.round(Math.sign(either()) * (0.6 + 0.4 * this.random()) * limit * 10) / 10;
     }
+    this.#hang();
   }
 
-  // Every ball flies the same in the daily throws, so scores can be compared.
+  // Hangs a power-up where a good throw at the bin passes, on its way down.
+  // It stays for two throws, then leaves for a few.
+  #hang() {
+    if (this.baskets < FIRST_TAG) return;
+    this.quiet++;
+    if (this.tag && this.tag.stay-- <= 0) {
+      this.tag = null;
+      this.quiet = 0;
+    }
+    if (!this.tag) {
+      if (this.quiet < 3 || (this.quiet < 5 && this.random() < 0.5)) return;
+      const useful = POWERS.filter(({ id }) => !this.powers[id] && id !== this.lastTag && (id !== 'calm' || this.baskets >= 5) && (id !== 'sheet' || this.sheets < SHEETS));
+      this.tag = { id: useful[Math.floor(this.random() * useful.length * 0.999)].id, stay: 1, aside: (this.random() * 2 - 1) * 0.12 };
+      this.lastTag = this.tag.id;
+    }
+    const y = 1.1, speed = perfectSpeed(y, this.bin);
+    const t = (0.7 * this.bin.z) / (speed * Math.cos(ANGLE));
+    Object.assign(this.tag, { x: this.bin.x * 0.7 + this.tag.aside, y: y + speed * Math.sin(ANGLE) * t - (G * t * t) / 2, z: this.bin.z * 0.7 });
+  }
+
+  // What was caught works from the next throw on. An extra sheet works at once,
+  // so it can save the run.
+  #catch(b) {
+    b.caught = this.tag.id;
+    this.tag = null;
+    this.quiet = 0;
+    if (b.caught === 'sheet') this.sheets++;
+    this.emit({ type: 'catch', id: b.caught });
+  }
+
+  #usePowers(b) {
+    for (const id of Object.keys(this.powers)) {
+      if (power(id).throws && !--this.powers[id]) delete this.powers[id];
+    }
+    if (!b.caught) return;
+    if (b.caught !== 'sheet') this.powers[b.caught] = power(b.caught).throws ?? 1;
+    this.emit({ type: 'power', id: b.caught });
+  }
+
+  // How the ball in hand flies. Every ball flies the same in the daily throws,
+  // so scores can be compared.
   get traits() {
-    return this.daily ? {} : this.paper;
+    if (this.daily) return {};
+    const t = { ...this.paper };
+    if (this.powers.spring) Object.assign(t, { bounce: Math.max(1, t.bounce ?? 0), spring: true });
+    if (this.powers.magnet) t.pull = 6;
+    return t;
   }
 
   // Help with power and direction fades with each basket. Wind is only corrected
   // for hidden targets.
   get assist() {
+    if (this.help !== undefined) return this.help; // set by the aim test
     if (this.warmup) return 0.85;
     if (this.daily) return 0.6;
     return Math.max(0.35, 0.75 - this.baskets * 0.02) + (this.slump >= 2 ? 0.15 : 0);
@@ -162,26 +226,31 @@ export class Game {
     // At the player's natural flick speed this reaches a bin at NATURAL.
     // Recorded soft throws were about 0.6 of natural and hard ones 1.6. Those
     // should reach the nearest and furthest bins, which a logarithm gives.
-    const own = Math.max(2.5, Math.min(9.5, 5.56 + 2.5 * Math.log((vy / this.comfort) * this.power)));
+    const own = Math.max(2.5, Math.min(9.5, USUAL + GRIP * Math.log((vy / this.comfort) * this.power)));
     const pointed = Math.max(-1, Math.min(1, aim - this.lean));
     const goal = this.#headingFor(start, pointed, own);
     const lucky = goal.id && !this.found.includes(goal.id);
     const assist = lucky ? PULL : goal.id ? AGAIN : this.assist;
     const perfect = perfectSpeed(start.y, goal);
     const speed = own + (perfect - own) * assist;
-    const vz = speed * Math.cos(ANGLE);
+    // A floating ball takes the same path, but slowly.
+    const traits = this.traits;
+    const slow = Math.sqrt(traits.float ?? 1);
+    const vz = speed * Math.cos(ANGLE) * slow;
     const side = (goal.id ? outward(pointed) : pointed) * vz * 0.5;
-    const straight = ((goal.x - start.x) / goal.z) * vz - (goal.id ? 0.11 * this.wind * (this.traits.wind ?? 1) * (goal.z / vz) : 0);
+    const straight = ((goal.x - start.x) / goal.z) * vz - (goal.id ? 0.11 * this.wind * (traits.wind ?? 1) * (goal.z / vz) : 0);
     this.ball = {
       x: start.x,
       y: start.y,
       z: 0,
       vx: side + (straight - side) * assist,
-      vy: speed * Math.sin(ANGLE),
+      vy: speed * Math.sin(ANGLE) * slow,
       vz,
+      traits,
       power: own / perfect,
       goal: goal.id ?? 'bin', // what the throw was taken to be aimed at
       spin: 0,
+      bounces: 0,
       inside: null, // the bin or target it fell into
       centre: false,
       age: 0,
@@ -199,6 +268,7 @@ export class Game {
     for (this.rest = (this.rest ?? 0) + dt; this.rest >= STEP; this.rest -= STEP) this.#step(b);
     if (b.result && b.age > b.endAt) {
       if (this.warmup?.length >= WARMUP_THROWS) this.#calibrate();
+      this.#usePowers(b);
       this.setUp();
       if (this.sheets === 0) {
         this.over = true;
@@ -221,14 +291,17 @@ export class Game {
     b.age += STEP;
     const before = b.y;
     const flying = b.y > BALL || Math.abs(b.vy) > 0.3;
-    if (flying && !b.inside) b.vx += this.wind * 0.22 * (this.traits.wind ?? 1) * STEP;
-    b.vy -= G * STEP;
+    if (flying && !b.inside) b.vx += this.wind * 0.22 * (b.traits.wind ?? 1) * STEP;
+    const steer = b.steer ?? (b.goal === 'bin' && b.traits.pull && { pull: b.traits.pull, reach: 1.2 });
+    if (flying && steer && !b.inside) this.#steer(b, steer);
+    b.vy -= G * (b.inside ? 1 : b.traits.float ?? 1) * STEP;
     b.x += b.vx * STEP;
     b.y += b.vy * STEP;
     b.z += b.vz * STEP;
     b.spin += (b.vx + b.vz) * STEP * 2;
 
-    if (b.inside) this.#rattle(b, b.inside);
+    if (this.tag && Math.hypot(b.x - this.tag.x, b.y - this.tag.y, b.z - this.tag.z) < TAG) this.#catch(b);
+    if (b.inside) b.fell || this.#rattle(b, b.inside);
     else {
       for (const c of [this.bin, ...this.targets]) this.#meet(b, c, before);
       for (const s of this.room.solids) this.#knock(b, s);
@@ -238,21 +311,37 @@ export class Game {
       }
     }
 
-    const ground = (b.inside?.floor ?? 0) + BALL;
+    if (b.inside?.through && b.y < b.inside.floor + BALL) b.fell = true;
+    const ground = (b.fell ? 0 : b.inside?.floor ?? 0) + BALL;
     if (b.y < ground) {
       b.y = ground;
-      const lively = this.traits.bounce && !b.inside && !b.bounced;
+      const lively = !b.inside && b.bounces < (b.traits.bounce ?? 0);
       const landed = b.vy < -0.6;
       if (landed) this.emit({ type: 'bounce' });
-      b.vy = landed ? -b.vy * (lively ? 0.72 : 0.3) : 0;
+      const sprung = lively && b.traits.spring;
+      b.vy = landed ? -b.vy * (sprung ? 0.95 : lively ? 0.72 : 0.3) : 0;
+      if (sprung) b.steer = SPRUNG;
       b.vx *= b.vy ? (lively ? 0.8 : 0.6) : 0.98;
       b.vz *= b.vy ? (lively ? 0.8 : 0.6) : 0.98;
-      b.bounced = true;
+      if (landed) b.bounces++;
       if (lively) b.off = 'floor';
       if (!b.inside && !lively) this.#end('miss');
     }
     // Paper can also come to rest on the furniture.
     if (!b.result && b.age > 4) this.#end('miss');
+  }
+
+  // Steers a ball that is coming down near the bin towards its middle.
+  #steer(b, { pull, reach }) {
+    const g = G * (b.traits.float ?? 1), up = b.vy;
+    const fall = b.y - this.bin.y;
+    if (b.result || fall < 0.02) return;
+    const t = Math.max(0.04, (up + Math.sqrt(up * up + 2 * g * fall)) / g);
+    const x = (this.bin.x - b.x) / t - b.vx, z = (this.bin.z - b.z) / t - b.vz;
+    if (Math.hypot(x, z) * t > reach) return; // out of its reach
+    const k = Math.min(1, pull * STEP);
+    b.vx += x * k;
+    b.vz += z * k;
   }
 
   // Bounces around inside what it fell into.
@@ -286,7 +375,7 @@ export class Game {
       }
       // Clips the rim: kicks away from the centre line of the rim it hit.
       b.off ??= 'rim';
-      const out = r > c.radius && !this.traits.soft ? 1 : -1;
+      const out = r > c.radius && !b.traits.soft ? 1 : -1;
       b.y = c.y;
       b.vy = Math.abs(b.vy) * 0.4;
       b.vx = b.vx * 0.3 + (dx / r) * out * 0.7;
@@ -322,7 +411,7 @@ export class Game {
       b.vz *= 0.985;
     }
     if (into < -0.6) this.emit({ type: 'bounce' });
-    b.off = 'furniture';
+    b.off = s.board ? 'board' : 'furniture';
   }
 
   #end(result) {
@@ -333,7 +422,10 @@ export class Game {
     if (result === 'in') {
       const { id, name } = b.inside;
       const trick = b.off;
-      const points = (id ? b.inside.points : b.centre ? 2 : 1) + (TRICKS[trick] ?? 0) + (this.traits.extra ?? 0);
+      const { extra = 0, centre = 0, trick: flair = 0, lucky = 0 } = b.traits;
+      const luck = lucky && this.random() < 1 / 3 ? lucky : 0;
+      const each = (id ? b.inside.points : b.centre ? 2 + centre : 1) + (trick ? TRICKS[trick] + flair : 0) + extra + luck;
+      const points = each * (this.powers.double ? 2 : 1);
       const isNew = Boolean(id) && !this.found.includes(id);
       if (isNew) this.found.push(id);
       if (!this.warmup) {
@@ -341,22 +433,26 @@ export class Game {
         this.baskets++;
       }
       this.streak++;
+      this.centres = b.centre ? this.centres + 1 : 0;
+      if (id) this.hits.add(id);
       this.slump = 0;
       if (this.daily) this.#mark(id ? 'find' : b.centre ? 'centre' : 'in');
       else this.best = Math.max(this.best, this.score);
-      this.emit({ type: 'in', points, centre: b.centre, streak: this.streak, id, name, isNew, trick });
+      this.emit({ type: 'in', points, centre: b.centre, streak: this.streak, id, name, isNew, trick, luck });
       return;
     }
     const long = b.z - this.bin.z;
     const wide = b.x - this.bin.x;
     const why = Math.abs(wide) > Math.abs(long) ? (wide > 0 ? 'Too far right' : 'Too far left') : long > 0 ? 'Too hard' : 'Too soft';
-    this.streak = 0;
+    this.streak = this.centres = 0;
+    const saved = Boolean(this.powers.net);
     if (this.daily) this.#mark('miss');
     else if (!this.warmup) {
       this.slump++;
-      this.sheets--;
+      if (saved) delete this.powers.net;
+      else this.sheets--;
     }
-    this.emit({ type: 'miss', why, sheets: this.sheets });
+    this.emit({ type: 'miss', why, sheets: this.sheets, saved });
   }
   // Each daily throw uses up a sheet, in or not.
   #mark(how) {
