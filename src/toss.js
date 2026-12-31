@@ -8,7 +8,7 @@ import { LEVELS, Pace } from './pace.js';
 import { PAPERS, homeOf, owned, paper } from './papers.js';
 import { power } from './powers.js';
 import { GOALS, ROOMS, room } from './rooms.js';
-import { AIM, COMFORT, Game, SHEETS, WARMUP_THROWS, flick, place } from './toss-game.js';
+import { AIM, COMFORT, GRIP, Game, SHEETS, WARMUP_THROWS, flick, place } from './toss-game.js';
 import { Scene, portraits } from './toss-scene.js';
 import { Sounds } from './toss-sound.js';
 import { WALLS, tile, wall } from './walls.js';
@@ -512,7 +512,7 @@ async function start(kind) {
       });
       ratio = video.videoHeight / video.videoWidth;
     }
-    game = new Game({ best: saved.best[kind], emit: onGame, typical: COMFORT[kind], found: [...saved.found], room: room(saved.room) });
+    game = new Game({ best: saved.best[kind], emit: onGame, typical: COMFORT[kind], grip: GRIP[kind], found: [...saved.found], room: room(saved.room) });
     Object.assign(game, { power: saved.power, paper: paper(saved.paper) });
     input = kind;
     $('best-name').textContent = kind === 'hand' ? 'Best by hand' : isPhone ? 'Best by swipe' : 'Best by mouse';

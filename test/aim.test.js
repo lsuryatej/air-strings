@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { READERS, SPOTS, WARMUPS, compare, fit, landing, plan, verdict } from '../src/aim-plan.js';
-import { AIM, COMFORT } from '../src/toss-game.js';
+import { AIM, COMFORT, GRIP, Game } from '../src/toss-game.js';
 import { Grip } from '../src/grip.js';
-import { dice } from '../tools/targets.js';
+import { ROOMS } from '../src/rooms.js';
+import { dice, sweetSpot, toss } from '../tools/targets.js';
 
 test('every round has all nine places, and the two ways take turns fairly', () => {
   for (const seed of [1, 2, 3, 4]) {
@@ -81,4 +82,22 @@ test('both ways of reading a recorded-looking throw agree on strength and side',
   }
   assert.ok(Math.abs(fit([throwIt(0.8, 0)], 'whole').comfort / fit([throwIt(0.8, 0)], 'thumb').comfort - 1) < 0.1);
   assert.ok(AIM > 0);
+});
+test('by hand, soft and hard throws land nearer the usual spot than with the mouse', () => {
+  const speed = (grip, k) => {
+    const g = new Game({ random: () => 0.5, typical: COMFORT.hand, grip });
+    Object.assign(g, { help: 0, targets: [] });
+    g.throw(START, { vx: 0, vy: COMFORT.hand * k });
+    return g.ball.vz;
+  };
+  const usual = speed(GRIP.hand, 1);
+  assert.equal(usual, speed(GRIP.mouse, 1));
+  for (const k of [0.6, 1.6]) assert.ok(Math.abs(speed(GRIP.hand, k) - usual) < 0.8 * Math.abs(speed(GRIP.mouse, k) - usual));
+});
+test('hidden targets take the same throw by hand and by mouse', () => {
+  for (const { id } of ROOMS[0].targets) {
+    const spot = sweetSpot(ROOMS[0], id);
+    const hits = Object.values(GRIP).map((grip) => toss(ROOMS[0], spot.power, spot.move, { roamer: -1.5, grip }).in);
+    assert.equal(hits[0], hits[1], id);
+  }
 });

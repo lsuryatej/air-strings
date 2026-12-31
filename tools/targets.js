@@ -1,7 +1,7 @@
 // Throws at every hidden target the way a real hand does, to show how often each
 // one is hit and why the rest miss.   node tools/targets.js [room]
 import { ROOMS } from '../src/rooms.js';
-import { AIM, Game } from '../src/toss-game.js';
+import { AIM, GRIP, Game } from '../src/toss-game.js';
 
 // From the recorded pinch throws. move: how far the thumb goes sideways when
 // aiming to one side, in hand sizes, and how much that varies. power: how much
@@ -27,9 +27,9 @@ export function dice(seed) {
 }
 
 // One throw with the thumb moving `move` hand sizes sideways.
-export function toss(room, power, move, { found = [], wind = 0, baskets = 0, x = 0, roamer = null } = {}) {
+export function toss(room, power, move, { found = [], wind = 0, baskets = 0, x = 0, roamer = null, grip = GRIP.hand } = {}) {
   let end = null;
-  const g = new Game({ random: () => 0.5, found: [...found], room, emit: (e) => ['in', 'miss'].includes(e.type) && (end ??= e) });
+  const g = new Game({ random: () => 0.5, found: [...found], room, grip, emit: (e) => ['in', 'miss'].includes(e.type) && (end ??= e) });
   Object.assign(g, { wind, baskets });
   if (roamer !== null) g.targets.find((t) => t.drift).x = roamer;
   if (!g.throw({ x, y: 1.1 }, { vx: AIM * move * power * g.comfort, vy: power * g.comfort })) return { why: 'too weak' };
@@ -77,7 +77,7 @@ export function stolen(room, player, count = 1500) {
   const { random, gauss } = dice(11);
   let gone = 0;
   for (let i = 0; i < count; i++) {
-    const g = new Game({ random, room });
+    const g = new Game({ random, room, grip: GRIP.hand });
     g.baskets = i % 25;
     g.setUp();
     const want = (2 * g.bin.x) / g.bin.z - (0.22 * g.wind * 0.9 ** 2) / g.bin.z;

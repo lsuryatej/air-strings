@@ -39,7 +39,7 @@ export function fit(moves, reader) {
 // warm-ups can be off by chance, which would favour one way of reading in every throw.
 export function fitAll(throws, reader) {
   const own = throws.map((t) => ({ ...READERS[reader].of(t.move), t }));
-  const meant = ({ start, spot }) => (perfectSpeed(start.y, { z: spot.z, y: BIN.height }) - USUAL) / GRIP;
+  const meant = ({ start, spot }) => (perfectSpeed(start.y, { z: spot.z, y: BIN.height }) - USUAL) / GRIP.hand;
   return {
     comfort: Math.exp(middle(own.map((m) => Math.log(Math.max(1e-3, m.speed)) - meant(m.t)))),
     lean: middle(own.map((m) => m.aim * AIM - (2 * (m.t.spot.x - m.t.start.x)) / m.t.spot.z)),
@@ -49,10 +49,10 @@ export function fitAll(throws, reader) {
 // Where a throw comes down through the height of the bin's rim, from its middle.
 // help: how much the game corrects it. 0 shows the player's own aim.
 export function landing(move, start, spot, style, help) {
-  const g = new Game({ random: () => 0.5, typical: COMFORT.hand });
+  const g = new Game({ random: () => 0.5, typical: COMFORT.hand, grip: GRIP.hand });
   Object.assign(g, style, { help, targets: [], room: { ...g.room, solids: [] } });
   Object.assign(g.bin, { x: spot.x, z: spot.z });
-  if (!g.throw(start, { vx: AIM * move.aim * move.speed, vy: move.speed })) return { weak: true };
+  if (!g.throw(start, { vx: AIM * move.aim * move.speed, vy: move.speed })) return { weak: true, in: false };
   let at = null;
   while (g.ball && !g.ball.result) {
     const { y } = g.ball;

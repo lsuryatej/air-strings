@@ -1,7 +1,7 @@
 import { READERS, WARMUPS, compare, fit, plan, verdict } from './aim-plan.js';
 import { View } from './draw.js';
 import { Grip } from './grip.js';
-import { AIM, COMFORT, Game, place } from './toss-game.js';
+import { AIM, COMFORT, GRIP, Game, place } from './toss-game.js';
 import { Scene } from './toss-scene.js';
 import { Sounds } from './toss-sound.js';
 import { cameraProblem, runCamera } from './tracker.js';
@@ -25,7 +25,7 @@ let styles = null;
 let log = null; // what gets saved
 let last = 0;
 let say = { text: '', until: 0 };
-const game = new Game({ typical: COMFORT.hand, emit: onGame });
+const game = new Game({ typical: COMFORT.hand, grip: GRIP.hand, emit: onGame });
 game.targets = [];
 const grip = new Grip({ onRelease: (move, t) => held && release(move, t) });
 
@@ -156,7 +156,7 @@ function begin() {
   $('result').hidden = true;
   rounds = [{ spots: Array(WARMUPS).fill(STRAIGHT) }, ...plan()];
   turn = 0;
-  log = { kind: 'aim', version: 1, ratio, agent: navigator.userAgent, warmups: [], throws: [], weak: [], feels: [], frames: [] };
+  log = { kind: 'aim', version: 2, grip: GRIP.hand, ratio, agent: navigator.userAgent, warmups: [], throws: [], weak: [], feels: [], frames: [] };
   scene.sweep();
   startRound();
 }

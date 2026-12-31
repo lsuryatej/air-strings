@@ -8,8 +8,11 @@ export const BALL = 0.07;
 export const WALL = 7; // how far away the back wall is
 
 // Launch speed of the player's natural flick, and how much more a harder one gives.
+// By hand, strength strays so much that 2.5 left near throws short and sent far ones
+// over. In two aim tests, 1.8 brought most throws nearer. Hidden targets are further
+// apart, and always need the full difference.
 export const USUAL = 5.56;
-export const GRIP = 2.5;
+export const GRIP = { hand: 1.8, mouse: 2.5 };
 const ROAM = 5; // the vacuum turns up at one side and leaves at the other, this far out
 const AWAY = 9; // seconds it stays out of the room
 
@@ -64,8 +67,8 @@ export function flick(history, t) {
 }
 
 export class Game {
-  constructor({ random = Math.random, best = 0, emit = () => {}, typical = COMFORT.mouse, found = [], room = ROOMS[0] } = {}) {
-    Object.assign(this, { random, best, emit, typical, found, ball: null });
+  constructor({ random = Math.random, best = 0, emit = () => {}, typical = COMFORT.mouse, grip = GRIP.mouse, found = [], room = ROOMS[0] } = {}) {
+    Object.assign(this, { random, best, emit, typical, grip, found, ball: null });
     this.paper = {}; // what the ball in hand does differently, from papers.js
     this.enter(room);
     this.comfort = typical; // this player's natural flick speed
@@ -224,11 +227,12 @@ export class Game {
     const aim = vx / vy;
     this.warmup?.push({ vy, aim });
     // At the player's natural flick speed this reaches a bin at NATURAL.
-    // Recorded soft throws were about 0.6 of natural and hard ones 1.6. Those
-    // should reach the nearest and furthest bins, which a logarithm gives.
-    const own = Math.max(2.5, Math.min(9.5, USUAL + GRIP * Math.log((vy / this.comfort) * this.power)));
+    // Recorded soft throws were about 0.6 of natural and hard ones 1.6. By hand,
+    // those should reach the nearest and furthest bins, which a logarithm gives.
+    const launch = (grip) => Math.max(2.5, Math.min(9.5, USUAL + grip * Math.log((vy / this.comfort) * this.power)));
     const pointed = Math.max(-1, Math.min(1, aim - this.lean));
-    const goal = this.#headingFor(start, pointed, own);
+    const goal = this.#headingFor(start, pointed, launch(GRIP.mouse));
+    const own = launch(goal.id ? GRIP.mouse : this.grip);
     const lucky = goal.id && !this.found.includes(goal.id);
     const assist = lucky ? PULL : goal.id ? AGAIN : this.assist;
     const perfect = perfectSpeed(start.y, goal);

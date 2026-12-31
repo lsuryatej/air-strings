@@ -1,6 +1,6 @@
 // Plays Air Toss thousands of times with players of different skill, to show
 // how hard each stage is.   node tools/playtest.js
-import { Game } from '../src/toss-game.js';
+import { GRIP, Game } from '../src/toss-game.js';
 
 // power, aim: how much a player's flick varies from what they meant (standard
 // deviation). reads: how much of the distance and wind they correct for.
@@ -30,7 +30,7 @@ function ideal(g, start) {
 ideal.cache = new Map();
 
 function distance(g, start, p, a) {
-  const t = new Game({ random: () => 0.5 });
+  const t = new Game({ random: () => 0.5, grip: GRIP.hand });
   Object.assign(t, { bin: g.bin, targets: [], wind: g.wind, baskets: g.baskets, slump: g.slump });
   t.throw(start, { vx: a * p * t.comfort, vy: p * t.comfort });
   if (!t.ball) return 9;
@@ -48,7 +48,7 @@ export function playtest(skill, count = 250) {
   const stages = {};
   const runs = [];
   for (let r = 0; r < count; r++) {
-    const g = new Game();
+    const g = new Game({ grip: GRIP.hand });
     let throws = 0;
     let firstMisses = 0;
     while (!g.over && throws < 200) {
